@@ -360,7 +360,7 @@ var DOW_L=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira
 var TYPES={mesmo:'No mesmo dia, ao fim do expediente',apos:'Alguns dias depois de cada dia trabalhado',semana:'Toda semana, em um dia fixo',quinzena:'Quinzenal, em dias fixos do mês',mes:'Mensal, em um dia fixo','15dias':'De 15 em 15 dias corridos',manual:'Eu escolho a data a cada lançamento'};
 var brl=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 var nf=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-var DAY=864e5, DATE_RE=/^\d{4}-\d{2}-\d{2}$/, MAX_ENTRIES=1500;
+var PROJECTION=false, DAY=864e5, DATE_RE=/^\d{4}-\d{2}-\d{2}$/, MAX_ENTRIES=1500;
 var $=function(s){return document.querySelector(s)};
 var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
 var pl=function(n,a,b){return n+' '+(n===1?a:b)};
@@ -575,7 +575,7 @@ function rebuild(){
   state.entries.forEach(function(e){(byDate[e.d]=byDate[e.d]||[]).push(e)});
   state.offs.forEach(function(k){offSet[k]=1});
   state.cfg.companies.forEach(function(c){
-    if(!c.routine.length) return;
+    if(!PROJECTION||!c.routine.length) return;
     for(var i=0;i<150;i++){
       var d=add(today,i),k=f(d);
       if(c.routine.indexOf(d.getDay())<0||offSet[k]) continue;
@@ -803,7 +803,7 @@ function summaryHtml(){
 function nextHtml(){
   var upc=groups(today,add(today,150),filter).filter(function(g){return g.net>0&&!isRecv(g)}),h='';
   h+='<section class="card" aria-label="Próximos pagamentos"><div class="card-head"><h2>Próximos pagamentos</h2><span class="hint">Toque para ver o detalhe</span></div>';
-  if(!upc.length) h+='<p class="empty">Nada previsto nos próximos meses.</p>';
+  if(!upc.length) h+='<p class="empty">Nada a receber por enquanto.</p>';
   else{h+='<div class="plist">';upc.slice(0,6).forEach(function(g){h+=paymentRow(g,sel===g.key)});h+='</div>'}
   return h+'</section>';
 }
@@ -875,7 +875,7 @@ function tlHtml(){
     h+='</div><div class="tlr">';
     for(i=0;i<N;i++){var d1=add(w.from,i);h+='<span class="th'+(diff(d1,today)===0?' today':'')+'"><span>'+DOW[d1.getDay()].charAt(0).toUpperCase()+'</span><b>'+d1.getDate()+'</b></span>'}
     h+='</div>'+blocks+'</div></div>';
-    h+='<div class="legend"><span><i class="sw w"></i>Lançado</span><span><i class="sw p"></i>Previsto</span><span><i class="sw off"></i>Folga</span><span>▲ pagamento</span></div>';
+    h+='<div class="legend"><span><i class="sw w"></i>Lançado</span><span><i class="sw off"></i>Folga</span><span>▲ pagamento</span></div>';
   }
   return h+'</section>';
 }
@@ -909,7 +909,7 @@ function calendarHtml(){
     if(calc.date===k) cls+=' pick';
     h+='<button type="button" class="'+cls+'" data-day="'+k+'"'+sty+' aria-label="'+esc(DOW_L[d.getDay()]+', '+i+' de '+MONTHS_L[m]+': '+al)+'"><span class="cn">'+i+'</span><span class="cl">'+esc(lab)+'</span></button>';
   }
-  h+='</div><div class="legend"><span><i class="sw w"></i>Lançado (valor do dia)</span><span><i class="sw p"></i>Previsto</span><span><i class="sw off"></i>Folga</span><span><i class="sw" style="background:var(--neg);border-radius:50%"></i>Feriado</span></div>';
+  h+='</div><div class="legend"><span><i class="sw w"></i>Lançado (valor do dia)</span><span><i class="sw off"></i>Folga</span><span><i class="sw" style="background:var(--neg);border-radius:50%"></i>Feriado</span></div>';
   h+='<p class="note">Neste mês: '+Object.keys(cnt).map(function(id){return esc(compById[id].name)+' '+pl(cnt[id],'dia','dias')}).join(' · ')+(Object.keys(cnt).length?' · ':'')+pl(folgas,'folga','folgas')+' · '+brl.format(tot)+' lançados.</p></section>';
   return h;
 }
@@ -959,7 +959,7 @@ function bucketOf(d,g){
   return d.getDate()<=15?{start:new Date(y,m,1,12),end:new Date(y,m,15,12)}:{start:new Date(y,m,16,12),end:new Date(y,m,dim(y,m),12)};
 }
 function chartHtml(){
-  var back=gran==='q'?8:11,fwd=gran==='q'?4:3,cur=bucketOf(today,gran),bs=[cur],b=cur,i,max=1,h='',cos=state.cfg.companies;
+  var back=gran==='q'?8:11,fwd=gran==='q'?2:1,cur=bucketOf(today,gran),bs=[cur],b=cur,i,max=1,h='',cos=state.cfg.companies;
   for(i=0;i<back;i++){b=bucketOf(add(b.start,-1),gran);bs.unshift(b)}
   b=cur;for(i=0;i<fwd;i++){b=bucketOf(add(b.end,1),gran);bs.push(b)}
   bs.forEach(function(x,j){x.key=f(x.start);x.idx=j-back;x.parts={};x.total=0;x.label=gran==='m'?MONTHS[x.start.getMonth()]+(x.start.getMonth()===0?' '+String(x.start.getFullYear()).slice(2):''):dm(x.start)});
@@ -969,16 +969,16 @@ function chartHtml(){
   var ps=0,pn=0,fs=0,nf2=0;
   bs.forEach(function(x){if(x.idx<0){ps+=x.total;pn++}else if(x.idx>0){fs+=x.total;nf2++}});
   if(!chartSel||!bs.some(function(x){return x.key===chartSel})) chartSel=cur.key;
-  h+='<section class="card" aria-label="Histórico e projeção"><div class="card-head"><h2>Histórico e projeção</h2><div class="seg-toggle" role="group" aria-label="Agrupar"><button type="button" data-gran="q" aria-pressed="'+(gran==='q')+'">Quinzena</button><button type="button" data-gran="m" aria-pressed="'+(gran==='m')+'">Mês</button></div></div>';
+  h+='<section class="card" aria-label="Histórico"><div class="card-head"><h2>Histórico</h2><div class="seg-toggle" role="group" aria-label="Agrupar"><button type="button" data-gran="q" aria-pressed="'+(gran==='q')+'">Quinzena</button><button type="button" data-gran="m" aria-pressed="'+(gran==='m')+'">Mês</button></div></div>';
   h+='<p class="hint" style="margin:-4px 0 10px">Valores agrupados pela data em que cada pagamento cai.</p><div class="plot"><div class="bars">';
   bs.forEach(function(x){
     var cls=x.idx<0?'past':(x.idx===0?'current':'future'),segs='';
     cos.forEach(function(c){var v=x.parts[c.id]||0;if(v>0)segs+='<span class="seg" style="--cc:var(--c'+c.ci+');height:'+Math.max(2,Math.round(v/max*124))+'px"></span>'});
-    h+='<button type="button" class="bar '+cls+(x.key===chartSel?' sel':'')+'" data-bucket="'+x.key+'" aria-label="'+esc(x.label)+': '+brl.format(x.total)+(x.idx>0?' (projeção)':'')+'"><span class="col"><span class="bv">'+(x.total>0?short(x.total):'')+'</span><span class="stack">'+segs+'</span></span><span class="bl">'+esc(x.label)+'</span></button>';
+    h+='<button type="button" class="bar '+cls+(x.key===chartSel?' sel':'')+'" data-bucket="'+x.key+'" aria-label="'+esc(x.label)+': '+brl.format(x.total)+(x.idx>0?' (a receber)':'')+'"><span class="col"><span class="bv">'+(x.total>0?short(x.total):'')+'</span><span class="stack">'+segs+'</span></span><span class="bl">'+esc(x.label)+'</span></button>';
   });
-  h+='</div></div><div class="chart-stats"><div><span>Média por '+(gran==='q'?'quinzena':'mês')+' (passadas)</span><b>'+brl.format(pn?ps/pn:0)+'</b></div><div><span>Projeção das próximas '+nf2+'</span><b>'+brl.format(fs)+'</b></div></div><div class="legend">';
+  h+='</div></div><div class="chart-stats"><div><span>Média por '+(gran==='q'?'quinzena':'mês')+' (passadas)</span><b>'+brl.format(pn?ps/pn:0)+'</b></div><div><span>A receber nas próximas '+nf2+'</span><b>'+brl.format(fs)+'</b></div></div><div class="legend">';
   cos.forEach(function(c){if(filter==='all'||filter===c.id)h+='<span style="--cc:var(--c'+c.ci+')"><i class="dot"></i>'+esc(c.name)+'</span>'});
-  h+='<span>Tracejado = projeção</span></div>';
+  h+='</div>';
   var sb=bs.filter(function(x){return x.key===chartSel})[0],list=gs.filter(function(g){return g.pay>=sb.start&&g.pay<=sb.end&&g.net!==0});
   h+='<p class="bk-title">Pagamentos de '+(gran==='m'?capital(MONTHS_L[sb.start.getMonth()])+' '+sb.start.getFullYear():esc(shortDate(sb.start))+' a '+esc(shortDate(sb.end)))+': <b>'+brl.format(sb.total)+'</b></p>';
   if(!list.length) h+='<p class="empty">Nenhum pagamento neste intervalo.</p>';
@@ -1335,9 +1335,6 @@ function coEditHtml(c){
   h+='<div class="row2" id="w-d"><div class="field"><label for="co-d1" id="l-d1">Recebe no dia</label><div class="suffix"><input type="text" id="co-d1" inputmode="numeric" autocomplete="off" value="'+c.d1+'"><span>do mês</span></div></div><div class="field" id="w-d2"><label for="co-d2">2ª quinzena, no dia</label><div class="suffix"><input type="text" id="co-d2" inputmode="numeric" autocomplete="off" value="'+c.d2+'"><span>do mês seguinte</span></div></div></div>';
   h+='<div class="field" id="w-ref"><label for="co-ref">Primeiro dia de um período</label><input type="date" id="co-ref" value="'+esc(c.ref)+'"><p class="help">Pode ser de qualquer período, passado ou futuro.</p></div>';
   h+='<p class="preview" id="pay-prev"></p><p class="help">Em qualquer lançamento você ainda pode escolher outra data de pagamento, para os dias em que essa empresa pagar diferente.</p></fieldset>';
-  h+='<div class="field"><span class="lbl">Dias da semana em que costuma trabalhar (opcional)</span><div class="wchips">';
-  for(i=0;i<7;i++) h+='<label class="wchip"><input type="checkbox" data-rd="'+i+'"'+(c.routine.indexOf(i)>=0?' checked':'')+'><span>'+DOW[i]+'</span></label>';
-  h+='</div><p class="help">Usado só para prever os próximos pagamentos. O que vale é o que você lança.</p></div>';
   var only=state.cfg.companies.length<2;
   h+='<button class="btn-ghost btn-danger" type="button" data-emp="delco"'+(only?' disabled':'')+'>'+(delArm?'Confirmar: excluir empresa e seus lançamentos':'Excluir empresa')+'</button>';
   h+='<p class="help">'+(only?'É preciso ter ao menos uma empresa.':'Excluir apaga também todos os lançamentos dessa empresa.')+'</p>';
