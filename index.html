@@ -331,6 +331,14 @@ body{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 .bk-r b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .bk-r b.neg{color:var(--neg)}
 .bk-t{font-weight:600}
+.more-box{display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--surface-2);border-radius:12px}
+.more-box .lbl-s{margin:0}
+.onlyco{display:flex;align-items:center;gap:8px;font-weight:500;font-size:.95rem}
+.onlyco .dot{background:var(--cc)}
+.payline-s{margin:0;color:var(--ink-2);font-size:.85rem}
+.mstats.m2{grid-template-columns:1fr 1fr}
+.tl-hide{display:flex;justify-content:center;margin-top:10px}
+.tl-min .card-head{margin-bottom:4px}
 </style>
 
 <div class="app">
@@ -683,7 +691,7 @@ function wire(){
 /* ---------- estado da interface (não é salvo) ---------- */
 var filter='all',calMonth=new Date(today.getFullYear(),today.getMonth(),1,12),offMode=false,goDay='';
 var tab='inicio',editIdx=-1,confirmClear=null,delArm=false,cfgMsg=null,cfgDirty=false;
-var impMsg='',pview='prox',cmpRange='m',sel=null,gran='q',chartSel=null,win=null,calc=null,calcMsg=null,calMsg='',armDel=null,tlKey='';
+var tlOpen=false,impMsg='',pview='prox',cmpRange='m',sel=null,gran='q',chartSel=null,win=null,calc=null,calcMsg=null,calMsg='',armDel=null,tlKey='';
 var SVG_CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>';
 var SVG_L='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
 var SVG_R='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
@@ -732,22 +740,28 @@ function calcHtml(){
   var c=compById[calc.cid],d=p(calc.date),h='',isT=calc.date===f(today);
   h+='<section class="card calc" id="calc" aria-label="Cadastrar diária">';
   h+='<div class="calc-top"><div><div class="calc-day">'+(isT?'Hoje':capital(when(d)))+(calc.editId?' · editando lançamento':'')+'</div><div class="calc-date">'+esc(capital(DOW_L[d.getDay()]))+', '+d.getDate()+' de '+MONTHS_L[d.getMonth()]+'</div></div>';
-  h+='<div class="calc-dsel"><button type="button" class="chip" data-calc="d-today" aria-pressed="'+isT+'">Hoje</button><button type="button" class="chip" data-calc="d-yest" aria-pressed="'+(calc.date===f(add(today,-1)))+'">Ontem</button><input type="date" id="c-date" aria-label="Escolher outra data" value="'+calc.date+'"></div></div>';
-  h+='<div class="calc-sec"><div class="seg-toggle" role="group" aria-label="Tipo de lançamento" style="align-self:flex-start"><button type="button" data-calc="kind-w" aria-pressed="'+(calc.kind==='w')+'">Dia trabalhado</button><button type="button" data-calc="kind-x" aria-pressed="'+(calc.kind==='x')+'">Valor avulso</button></div>';
-  h+='<p class="lbl-s">Empresa</p><div class="chips" role="group" aria-label="Empresa">';
-  state.cfg.companies.forEach(function(co){h+='<button type="button" class="chip" data-calc="co" data-id="'+esc(co.id)+'" style="--cc:var(--c'+co.ci+')" aria-pressed="'+(calc.cid===co.id)+'"><i class="dot"></i>'+esc(co.name)+'</button>'});
-  h+='<button type="button" class="chip" data-calc="newco">+ Nova empresa</button></div>';
+  var more=!!(calc.more||calc.editId||calc.date!==f(today)||calc.kind==='x'||calc.payEdit||calc.pay);
+  h+=(more&&!calc.more?'':'<button type="button" class="btn-ghost btn-sm" data-calc="more" aria-expanded="'+(!!calc.more)+'">'+(calc.more?'Menos':'Mais opções')+'</button>')+'</div>';
   var TL={sem:'dia de semana',sab:'sábado',dom:'domingo',fer:'feriado'},fm=function(n){return Number.isInteger(n)?String(n):nf.format(n)};
-  if(calc.kind==='w'){
+  h+='<div class="calc-sec">';
+  if(more){
+    h+='<div class="more-box"><div class="calc-dsel"><button type="button" class="chip" data-calc="d-today" aria-pressed="'+isT+'">Hoje</button><button type="button" class="chip" data-calc="d-yest" aria-pressed="'+(calc.date===f(add(today,-1)))+'">Ontem</button><input type="date" id="c-date" aria-label="Escolher outra data" value="'+calc.date+'"></div>';
+    h+='<div class="seg-toggle" role="group" aria-label="Tipo de lançamento" style="align-self:flex-start"><button type="button" data-calc="kind-w" aria-pressed="'+(calc.kind==='w')+'">Dia trabalhado</button><button type="button" data-calc="kind-x" aria-pressed="'+(calc.kind==='x')+'">Valor avulso</button></div>';
     var hn=holidayName(calc.date),multi=!!(c.rateSat||c.rateSun||c.rateHol);
-    if(multi||hn||calc.dt!=='sem'){
-    h+='<p class="lbl-s">Tipo do dia'+(hn?' · feriado: '+esc(hn):'')+'</p><div class="chips" role="group" aria-label="Tipo do dia">';
-    [['sem','Semana'],['sab','Sábado'],['dom','Domingo'],['fer','Feriado']].forEach(function(x){h+='<button type="button" class="chip" data-calc="dt" data-t="'+x[0]+'" aria-pressed="'+(calc.dt===x[0])+'">'+x[1]+' · R$ '+fm(rateFor(c,x[0]))+'</button>'});
-    h+='</div>';
+    if(calc.kind==='w'&&(multi||hn||calc.dt!=='sem')){
+      h+='<p class="lbl-s">Tipo do dia'+(hn?' · feriado: '+esc(hn):'')+'</p><div class="chips" role="group" aria-label="Tipo do dia">';
+      [['sem','Semana'],['sab','Sábado'],['dom','Domingo'],['fer','Feriado']].forEach(function(x){h+='<button type="button" class="chip" data-calc="dt" data-t="'+x[0]+'" aria-pressed="'+(calc.dt===x[0])+'">'+x[1]+' · R$ '+fm(rateFor(c,x[0]))+'</button>'});
+      h+='</div>';
     }
+    h+='<div class="chips"><button type="button" class="chip" data-calc="newco">+ Nova empresa</button></div></div>';
   }
+  if(state.cfg.companies.length>1){
+    h+='<div class="chips" role="group" aria-label="Empresa">';
+    state.cfg.companies.forEach(function(co){h+='<button type="button" class="chip" data-calc="co" data-id="'+esc(co.id)+'" style="--cc:var(--c'+co.ci+')" aria-pressed="'+(calc.cid===co.id)+'"><i class="dot"></i>'+esc(co.name)+'</button>'});
+    h+='</div>';
+  } else h+='<div class="onlyco" style="--cc:var(--c'+c.ci+')"><i class="dot"></i>'+esc(c.name)+'</div>';
   if(calc.kind==='w') h+='<div class="rate-row"><b>Diária · '+TL[calc.dt]+'</b><div class="money"><span>R$</span><input type="text" id="c-rate" class="money-in" inputmode="decimal" autocomplete="off" aria-label="Valor da diária" value="'+(calc.rate?nf.format(calc.rate):'')+'"></div></div>';
-  h+='<p class="lbl-s">'+(calc.kind==='w'?'Ajuda de custo, adicionais e descontos':'Valores do lançamento')+'</p><div id="c-lines">';
+  h+='<p class="lbl-s">'+(calc.kind==='w'?'Extras do dia':'Valores do lançamento')+'</p><div id="c-lines">';
   calc.lines.forEach(function(l,i){
     h+='<div class="cl-row'+(l.on?'':' off')+'" data-i="'+i+'">'+
       (l.fx?'<button type="button" class="sw-on" data-calc="tog" aria-pressed="'+l.on+'" aria-label="Incluir '+esc(l.n||'item')+'">'+SVG_CHECK+'</button>':'<button type="button" class="mini" style="width:40px;height:40px" data-calc="rm" aria-label="Remover item">×</button>')+
@@ -762,10 +776,13 @@ function calcHtml(){
   h+='</div>';
   h+='<div class="total-bar"><span>Total do lançamento</span><b id="c-total">'+brl.format(calcTotal())+'</b></div>';
   var pay=calcPayDate(),manual=c.pt==='manual';
+  if(!more&&!manual) h+='<p class="payline-s">Recebe em <b>'+esc(shortDate(pay))+'</b> · '+DOW[pay.getDay()]+'</p>';
+  else{
   h+='<div class="payrow"><span>Recebe em <b>'+esc(shortDate(pay))+'</b> · '+DOW[pay.getDay()]+' <em>('+(calc.pay?'data escolhida':esc(ruleText(c)))+')</em></span>';
   if(manual||calc.payEdit||calc.pay) h+='<span><input type="date" id="c-pay" aria-label="Data de pagamento" value="'+f(pay)+'">'+(calc.pay&&!manual?' <button type="button" class="btn-ghost btn-sm" data-calc="pay-rule">Usar regra</button>':'')+'</span>';
   else h+='<button type="button" class="btn-ghost btn-sm" data-calc="pay-edit">Mudar data</button>';
   h+='</div>';
+  }
   var isOff=!!offSet[calc.date];
   h+='<div class="calc-actions"><button type="button" class="btn" data-calc="save">'+(calc.editId?'Atualizar lançamento':(calc.kind==='w'?'Salvar dia':'Salvar valor'))+'</button>';
   if(calc.editId) h+='<button type="button" class="btn-ghost" data-calc="cancel-edit">Cancelar edição</button>';
@@ -792,7 +809,7 @@ function summaryHtml(){
     h+='<div class="hero-top"><span>Próximo pagamento</span><span class="who" style="--cc:var(--c'+nxt.c.ci+')"><i class="dot"></i>'+esc(nxt.c.name)+'</span></div><div class="big">'+brl.format(nxt.net)+'</div>';
     h+='<div class="payline">Cai em <strong>'+esc(shortDate(nxt.pay))+'</strong> · '+when(nxt.pay)+' · '+daysTxt(nxt)+' <span class="pill '+st.k+'">'+st.t+'</span></div>';
   } else h+='<div class="hero-top"><span>Próximo pagamento</span></div><div class="big">—</div><div class="payline">Nada a receber por enquanto. Cadastre um dia na calculadora acima.</div>';
-  h+='<div class="mstats"><div><b>'+brl.format(got)+'</b><span>recebido em '+MONTHS_L[m]+'</span></div><div><b>'+brl.format(toget)+'</b><span>ainda a receber no mês</span></div><div><b>'+brl.format(got+toget)+'</b><span>total do mês</span></div></div>';
+  h+='<div class="mstats m2"><div><b>'+brl.format(got+toget)+'</b><span>lançado em '+MONTHS_L[m]+'</span></div><div><b>'+brl.format(got)+'</b><span>já recebido</span></div></div>';
   var goal=state.cfg.goal;
   if(goal>0){
     var pc=Math.min(100,Math.round((got+toget)/goal*100));
@@ -809,6 +826,12 @@ function nextHtml(){
 }
 
 /* ---------- linha do tempo do ciclo ---------- */
+function tlHtml(){
+  if(tlOpen){return tlFull().replace(/<\/section>$/,'<div class="tl-hide"><button type="button" class="btn-ghost btn-sm" data-tl="hide">Ocultar ciclo</button></div></section>')}
+  var upc=groups(today,add(today,150),filter).filter(function(g){return g.net>0&&!isRecv(g)}),n=upc[0];
+  return '<section class="card tl-min" aria-label="Linha do tempo do ciclo"><div class="card-head"><h2>Ciclo de pagamento</h2><button type="button" class="btn-ghost btn-sm" data-tl="show">Ver</button></div><p class="hint" style="margin:0">'+(n?esc(n.c.name)+' · '+daysTxt(n)+' · cai em '+esc(shortDate(n.pay)):'Nada em aberto.')+'</p></section>';
+}
+
 function tlWindow(){
   if(win) return win;
   var from=add(today,-6),to=add(today,7);
@@ -818,7 +841,7 @@ function tlWindow(){
   if(diff(to,from)>41) from=add(to,-41);
   return {from:from,to:to};
 }
-function tlHtml(){
+function tlFull(){
   var w=tlWindow(),N=diff(w.to,w.from)+1,fk=f(w.from),tk=f(w.to),h='',i,cells={};
   function addCell(e,proj){
     if(e.d<fk||e.d>tk||(filter!=='all'&&e.c!==filter)) return;
@@ -1112,7 +1135,7 @@ function saveCalc(){
   state.cfg.last=calc.cid;
   rebuild();
   var pay=entryPay(e),wasToday=calc.date===f(today);
-  sel=c.id+'|'+f(pay);focusWin(e);
+  sel=c.id+'|'+f(pay);focusWin(e);tlOpen=true;
   calcMsg={t:'Salvo: '+c.name+', '+brl.format(netOf(e))+' · recebe em '+shortDate(pay)+'.'};
   calc=calcNew(calc.cid,p(calc.date),calc.kind);
   touch();render();
@@ -1160,6 +1183,7 @@ function calcAction(a,el){
     var ql=calc.lines[+el.closest('.cl-qty').getAttribute('data-i')];
     ql.q=Math.max(0,Math.min(99,ql.q+(a==='qplus'?1:-1)));render();
   }
+  else if(a==='more'){calc.more=!calc.more;render()}
   else if(a==='addopen'){calc.addOpen=!calc.addOpen;render()}
   else if(a==='tog'){calc.lines[i].on=!calc.lines[i].on;render()}
   else if(a==='rm'){calc.lines.splice(i,1);render()}
@@ -1209,7 +1233,9 @@ $('#main').addEventListener('click',function(e){
     touch();render();return;
   }
   if((el=t.closest('[data-tl]'))){
-    var a=el.getAttribute('data-tl'),w=tlWindow();
+    var a=el.getAttribute('data-tl');
+    if(a==='show'||a==='hide'){tlOpen=a==='show';render();return}
+    var w=tlWindow();
     if(a==='auto') win=null; else win={from:add(w.from,a==='next'?14:-14),to:add(w.to,a==='next'?14:-14)};
     render();return;
   }
