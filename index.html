@@ -355,10 +355,27 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
         const end = { day: s, week: weekEnd(s), fortnight: fortnightEnd(s), month: monthEnd(s) }[pay.period || 'day'];
         return addDays(end, pay.days == null ? 0 : pay.days);
       }
+      case 'periods': {
+        // períodos por dia do mês: { from, to (31 = fim do mês), day, month: 'same'|'next' }
+        const p = parse(s);
+        const per = (pay.periods || []).find(x => p.d >= x.from && p.d <= x.to);
+        if (!per) return null;
+        let y = p.y, m = p.m + (per.month === 'next' ? 1 : 0);
+        if (m > 12) { m = 1; y++; }
+        return iso(y, m, Math.min(Math.max(per.day || 1, 1), dim(y, m)));
+      }
       case 'manual': return null;
       default: return s;
     }
   }
+
+  /* Dias do mês (1–31) que nenhum período cobre. */
+  function periodGaps(periods) {
+    const gaps = [];
+    for (let d = 1; d <= 31; d++) if (!(periods || []).some(x => d >= x.from && d <= x.to)) gaps.push(d);
+    return gaps;
+  }
+  const defaultPeriods = () => [{ from: 1, to: 15, day: 20, month: 'same' }, { from: 16, to: 31, day: 6, month: 'next' }];
 
   /* ---------- Grupos de pagamento (empresa + data) ---------- */
   // confirmed: { chave: totalEmCentavosNaConfirmação }. Se o total mudou depois, volta a "A confirmar".
@@ -454,7 +471,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
   const Core = {
     CURRENT_VERSION, pad, iso, parse, addDays, dow, dim, diffDays, today, validDate,
     easter, holidays, dayInfo, rateFor, fmtBRL, fmtNum, parseMoney, lineAmount, entryTotal,
-    weekEnd, fortnightEnd, monthEnd, payDate, groupEntries, composition, parseImport, blank, migrate
+    weekEnd, fortnightEnd, monthEnd, payDate, periodGaps, defaultPeriods, groupEntries, composition, parseImport, blank, migrate
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1008,6 +1025,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
       case 'biweekly': return `quinzenal · ${p.days == null ? 5 : p.days} d após`;
       case 'monthly': return `mensal · dia ${p.day || 5}`;
       case 'after': return `${p.days || 0} d após ${{ day: 'o dia', week: 'a semana', fortnight: 'a quinzena', month: 'o mês' }[p.period || 'day']}`;
+      case 'periods': return (p.periods || []).map(x => `${x.from}–${x.to >= 31 ? 'fim' : x.to} → dia ${x.day}`).join(' · ');
       case 'manual': return 'data manual';
     }
     return '';
@@ -1045,8 +1063,8 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
       body.append(exBox);
       // pagamento
       const pay = c.pay;
-      const typeSel = h('select', { 'aria-label': 'Regra de pagamento' }, [['eod', 'No fim do expediente'], ['weekly', 'Semanal'], ['biweekly', 'Quinzenal'], ['monthly', 'Mensal'], ['after', 'X dias após o período'], ['manual', 'Data escolhida manualmente']].map(([k, l]) => h('option', { value: k, selected: pay.type === k }, l)));
-      typeSel.addEventListener('change', () => { pay.type = typeSel.value; build(); });
+      const typeSel = h('select', { 'aria-label': 'Regra de pagamento' }, [['eod', 'No fim do expediente'], ['weekly', 'Semanal'], ['biweekly', 'Quinzenal'], ['monthly', 'Mensal'], ['periods', 'Períodos com dia fixo'], ['after', 'X dias após o período'], ['manual', 'Data escolhida manualmente']].map(([k, l]) => h('option', { value: k, selected: pay.type === k }, l)));
+      typeSel.addEventListener('change', () => { pay.type = typeSel.value; if (pay.type === 'periods' && !pay.periods) pay.periods = C.defaultPeriods(); build(); });
       const num = (key, l, min, max) => { const i = h('input', { type: 'number', inputmode: 'numeric', value: String(pay[key]), min: String(min), max: String(max) }); i.addEventListener('input', () => { const v = parseInt(i.value, 10); pay[key] = isNaN(v) ? 0 : Math.min(max, Math.max(min, v)); prev(); }); return field(l, i); };
       const sub = h('div', { class: 'stack' });
       if (pay.type === 'weekly') {
@@ -1061,9 +1079,34 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
         per.addEventListener('change', () => { pay.period = per.value; prev(); });
         sub.append(num('days', 'Quantos dias após', 0, 120), field('Contados a partir do fim de…', per));
       }
+      if (pay.type === 'periods') {
+        const pers = pay.periods || (pay.periods = C.defaultPeriods());
+        const n = (obj, key, min, max, label) => { const i = h('input', { type: 'number', inputmode: 'numeric', value: String(obj[key]), min: String(min), max: String(max), 'aria-label': label }); i.addEventListener('input', () => { const v = parseInt(i.value, 10); obj[key] = isNaN(v) ? min : Math.min(max, Math.max(min, v)); prev(); }); return i; };
+        pers.forEach((x, idx) => {
+          const mo = h('select', { 'aria-label': 'Mês do pagamento' }, [['same', 'Mesmo mês'], ['next', 'Mês seguinte']].map(([k, l]) => h('option', { value: k, selected: x.month === k }, l)));
+          mo.addEventListener('change', () => { x.month = mo.value; prev(); });
+          sub.append(h('div', { class: 'exrow' },
+            h('div', { class: 'full b sm' }, `Período ${idx + 1}`),
+            field('Trabalhou do dia', n(x, 'from', 1, 31, 'Dia inicial')),
+            field('Até o dia', n(x, 'to', 1, 31, 'Dia final')),
+            field('Pago no dia', n(x, 'day', 1, 31, 'Dia do pagamento')),
+            field('No mês', mo),
+            pers.length > 1 ? h('button', { class: 'btn danger sm full', type: 'button', onclick: () => { pers.splice(idx, 1); build(); } }, 'Remover período') : null));
+        });
+        sub.append(h('button', { class: 'btn sm', type: 'button', onclick: () => { const last = pers[pers.length - 1]; pers.push({ from: Math.min(31, (last ? last.to : 0) + 1), to: 31, day: 10, month: 'next' }); build(); } }, icon('plus'), 'Adicionar período'),
+          h('div', { class: 'xs mut' }, 'Ex.: trabalhou de 1 a 15, pago dia 20 do mesmo mês; de 16 a 31, pago dia 6 do mês seguinte. Use 31 em “Até o dia” para valer até o fim do mês.'));
+      }
       if (pay.type === 'manual') sub.append(h('div', { class: 'xs mut' }, 'Em cada lançamento você escolhe a data de pagamento (por padrão, o próprio dia).'));
       const previewEl = h('div', { class: 'pill pri', style: 'align-self:flex-start' });
-      function prev() { const ex = todayStr(); const d = C.payDate(pay, ex); previewEl.textContent = `Ex.: trabalhando hoje → ${d ? fmtShort(d) : 'você escolhe'}`; }
+      function prev() {
+        if (pay.type === 'periods') {
+          const t = C.parse(todayStr());
+          previewEl.textContent = (pay.periods || []).map(x => { const d = C.payDate(pay, C.iso(t.y, t.m, Math.min(Math.max(x.from, 1), C.dim(t.y, t.m)))); return `dia ${x.from} → ${d ? fmtDM(d) : '?'}`; }).join('  ·  ');
+          previewEl.textContent = 'Ex. neste mês: ' + previewEl.textContent;
+          return;
+        }
+        const ex = todayStr(); const d = C.payDate(pay, ex); previewEl.textContent = `Ex.: trabalhando hoje → ${d ? fmtShort(d) : 'você escolhe'}`;
+      }
       body.append(h('div', { class: 'sub' }, h('h3', null, 'Quando você recebe'), typeSel, sub, previewEl)); prev();
       body.append(h('div', { class: 'field' }, h('span', null, 'Meta mensal desta empresa (opcional)'), moneyInput(c.goal, v => { c.goal = v || 0; }, { label: 'Meta' })));
       const acts = h('div', { class: 'stack' }, h('button', { class: 'btn pri block', type: 'button', onclick: saveCompany }, 'Salvar empresa'));
@@ -1076,6 +1119,11 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     function saveCompany() {
       if (!c.name.trim()) { toast('Dê um nome à empresa'); return; }
       if (!c.rates.wk && !c.rates.sat && !c.rates.sun) { toast('Informe ao menos um valor de diária'); return; }
+      if (c.pay.type === 'periods') {
+        const gaps = C.periodGaps(c.pay.periods);
+        if (gaps.length) { toast(`Os períodos não cobrem o dia ${gaps[0]}${gaps.length > 1 ? ' e outros' : ''}`); return; }
+        if (c.pay.periods.some(x => x.from > x.to)) { toast('Em um período, o dia inicial passa do final'); return; }
+      }
       c.name = c.name.trim();
       // se só alguns tipos foram preenchidos, os demais usam o valor de semana
       if (c.rates.wk) { if (!c.rates.sat) c.rates.sat = c.rates.wk; if (!c.rates.sun) c.rates.sun = c.rates.wk; }
