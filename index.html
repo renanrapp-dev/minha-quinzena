@@ -74,7 +74,7 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke
 /* campos */
 .field{display:flex;flex-direction:column;gap:6px}
 .field>span,.lbl{font-size:12.5px;font-weight:700;color:var(--mut)}
-input[type=text],input[type=date],input[type=time],input[type=number],input[type=file],select,textarea{width:100%;min-height:48px;border-radius:14px;border:1.5px solid var(--line);background:var(--fill);padding:0 14px;font-size:16px;outline:none;transition:border-color .15s,box-shadow .15s}
+input[type=text],input[type=date],input[type=time],input[type=month],input[type=number],input[type=file],select,textarea{width:100%;min-height:48px;border-radius:14px;border:1.5px solid var(--line);background:var(--fill);padding:0 14px;font-size:16px;outline:none;transition:border-color .15s,box-shadow .15s}
 textarea{padding:12px 14px;min-height:140px;resize:vertical}
 input:focus,select:focus,textarea:focus{border-color:var(--pri);box-shadow:0 0 0 3px color-mix(in srgb,var(--pri) 22%,transparent)}
 .money{display:flex;align-items:center;gap:0;border-radius:14px;border:1.5px solid var(--line);background:var(--fill);min-height:48px;padding-left:14px;transition:border-color .15s,box-shadow .15s}
@@ -197,8 +197,8 @@ details.more .in{padding:2px 14px 14px;display:flex;flex-direction:column;gap:12
 .neg{color:var(--bad)}
 
 /* navegação flutuante */
-nav.tabbar{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(406px,calc(100% - 24px));display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:6px;border-radius:26px;background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);box-shadow:0 18px 40px -14px rgba(20,20,70,.45);z-index:20}
-nav.tabbar button{min-height:52px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;font-weight:700;color:var(--mut);transition:background .18s,color .18s}
+nav.tabbar{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(406px,calc(100% - 24px));display:grid;grid-template-columns:repeat(5,1fr);gap:2px;padding:6px;border-radius:26px;background:color-mix(in srgb,var(--card) 86%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);box-shadow:0 18px 40px -14px rgba(20,20,70,.45);z-index:20}
+nav.tabbar button{min-height:52px;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;font-weight:700;color:var(--mut);transition:background .18s,color .18s;padding:0;min-width:0}
 nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 
 /* folha (bottom sheet) */
@@ -228,6 +228,11 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 @media (max-width:359px){#app{padding-left:12px;padding-right:12px}.donut{width:112px;height:112px}}
 @media (max-width:380px){.chip{font-size:12.5px;padding:0 6px;gap:4px}.chip i{width:8px;height:8px}}
 
+.days7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;margin:0 -10px}
+.days7 button{min-height:44px;border-radius:12px;background:var(--card);font-weight:800;color:var(--mut);transition:background .15s,color .15s}
+.days7 button[aria-pressed=true]{background:var(--pri);color:var(--pri-ink)}
+.item:disabled{opacity:.85}
+
 </style>
 </head>
 <body>
@@ -237,7 +242,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 /* Núcleo de regras: funções puras (datas, feriados, pagamento, extras, importação). */
 (function (root) {
   'use strict';
-  const CURRENT_VERSION = 1;
+  const CURRENT_VERSION = 2;
 
   /* ---------- Datas (strings 'AAAA-MM-DD', sempre em UTC para evitar fuso/horário de verão) ---------- */
   const pad = n => String(n).padStart(2, '0');
@@ -480,15 +485,159 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     return rows;
   }
 
+  /* ---------- CLT (tabelas de 2026, valores em centavos) ---------- */
+  const TAX = {
+    year: 2026,
+    inss: [[162100, 0.075], [290284, 0.09], [435427, 0.12], [847555, 0.14]], // teto R$ 8.475,55
+    irTable: [[242880, 0, 0], [282665, 0.075, 18216], [375105, 0.15, 39416], [466468, 0.225, 67549], [Infinity, 0.275, 90873]],
+    dep: 18959, simplified: 60720,
+    exempt: 500000, redutorMax: 735000, redutorA: 97862, redutorB: 0.133145,
+    fgts: 0.08, vt: 0.06
+  };
+  function calcInss(gross) {
+    let prev = 0, tot = 0;
+    for (const [lim, r] of TAX.inss) { if (gross > prev) tot += (Math.min(gross, lim) - prev) * r; prev = lim; }
+    return Math.round(tot);
+  }
+  function irTable(base) {
+    for (const [lim, r, ded] of TAX.irTable) if (base <= lim) return Math.max(0, base * r - ded);
+    return 0;
+  }
+  /* IRRF mensal: usa a opção mais vantajosa (deduções legais ou desconto simplificado) e o redutor da Lei 15.270/2025. */
+  function calcIrrf(gross, inss, deps) {
+    const b1 = gross - inss - (deps || 0) * TAX.dep, b2 = gross - TAX.simplified;
+    const base = Math.max(0, Math.min(b1, b2));
+    let tax = irTable(base);
+    if (gross <= TAX.exempt) tax = 0;
+    else if (gross <= TAX.redutorMax) tax = Math.max(0, tax - (TAX.redutorA - TAX.redutorB * gross));
+    return { tax: Math.round(tax), base: Math.round(base), simplified: b2 <= b1 };
+  }
+
+  const ymOf = s => s.slice(0, 7);
+  const addMonth = (ym, n) => { let [y, m] = ym.split('-').map(Number); m += n; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return `${y}-${pad(m)}`; };
+  const isBusinessDay = (s, st) => { const w = dow(s); return w !== 0 && w !== 6 && !holidays(parse(s).y, st)[s]; };
+  const prevBusinessDay = (s, st) => { while (!isBusinessDay(s, st)) s = addDays(s, -1); return s; };
+  const nextBusinessDay = (s, st) => { while (!isBusinessDay(s, st)) s = addDays(s, 1); return s; };
+  function nthBusinessDay(y, m, n, st) {
+    let d = iso(y, m, 1), c = 0;
+    for (;;) { if (isBusinessDay(d, st)) { c++; if (c >= n) return d; } d = addDays(d, 1); }
+  }
+  function countBusinessDays(ym, st) {
+    const [y, m] = ym.split('-').map(Number); let c = 0;
+    for (let d = 1; d <= dim(y, m); d++) if (isBusinessDay(iso(y, m, d), st)) c++;
+    return c;
+  }
+  function fixedDate(y, m, day, adjust, st) {
+    let d = iso(y, m, Math.min(Math.max(day || 1, 1), dim(y, m)));
+    if (adjust === 'prev') d = prevBusinessDay(d, st); else if (adjust === 'next') d = nextBusinessDay(d, st);
+    return d;
+  }
+  /* Salário da competência ym é pago no mês seguinte: Nº dia útil ou dia fixo */
+  function cltSalaryDate(job, ym, st) {
+    const [y, m] = addMonth(ym, 1).split('-').map(Number);
+    const r = job.payRule || { type: 'util', n: 5 };
+    return r.type === 'dia' ? fixedDate(y, m, r.day || 5, r.adjust || 'prev', st) : nthBusinessDay(y, m, r.n || 5, st);
+  }
+  function cltAdvanceDate(job, ym, st) {
+    const [y, m] = ym.split('-').map(Number); const a = job.advance || {};
+    return fixedDate(y, m, a.day || 20, a.adjust || 'prev', st);
+  }
+  function cltDivisor(job) {
+    if (job.divisor) return job.divisor;
+    const sc = job.sched || {}, daily = workedMinutes(sc.start, sc.end, sc.brk), days = (sc.days || []).length;
+    return daily != null && days ? Math.round(daily * days / 60 * 5) : 220; // 44 h/semana → 220
+  }
+  const pctOrFixed = (x, base) => x.kind === 'pct' ? Math.round(base * (x.value || 0) / 100) : Math.round(x.value || 0);
+
+  /* Holerite estimado da competência ym. adj: { he50, he100 (horas), faltas (dias), extras:[{name,value}], realNet } */
+  function payroll(job, adj, ym, st) {
+    adj = adj || {};
+    const sal = job.salary || 0;
+    const adics = (job.adicionais || []).filter(a => a.name).map(a => ({ name: a.name, value: pctOrFixed(a, sal) }));
+    const sumAd = adics.reduce((a, x) => a + x.value, 0);
+    const hourly = (sal + sumAd) / cltDivisor(job);
+    const he50 = Math.round(hourly * 1.5 * (adj.he50 || 0)), he100 = Math.round(hourly * 2 * (adj.he100 || 0));
+    const faltas = Math.round(sal / 30 * (adj.faltas || 0));
+    const pos = (adj.extras || []).filter(x => x.value > 0), neg = (adj.extras || []).filter(x => x.value < 0);
+    const proventos = [{ name: 'Salário base', value: sal }];
+    if (faltas) proventos.push({ name: `Faltas (${adj.faltas} d)`, value: -faltas });
+    adics.forEach(a => proventos.push(a));
+    if (he50) proventos.push({ name: `Horas extras 50% (${adj.he50} h)`, value: he50 });
+    if (he100) proventos.push({ name: `Horas extras 100% (${adj.he100} h)`, value: he100 });
+    pos.forEach(x => proventos.push({ name: x.name || 'Ajuste', value: x.value }));
+    const gross = proventos.reduce((a, x) => a + x.value, 0);
+    const inss = calcInss(gross);
+    const ir = calcIrrf(gross, inss, job.dependents);
+    const deductions = [{ name: 'INSS', value: inss }, { name: 'IRRF', value: ir.tax }];
+    if (job.vt && job.vt.on) { const v = Math.round(sal * TAX.vt); deductions.push({ name: 'Vale-transporte (6%)', value: job.vt.cap > 0 ? Math.min(v, job.vt.cap) : v }); }
+    if (job.health > 0) deductions.push({ name: 'Plano de saúde', value: job.health });
+    (job.outros || []).filter(o => o.name).forEach(o => deductions.push({ name: o.name, value: pctOrFixed(o, sal) }));
+    neg.forEach(x => deductions.push({ name: x.name || 'Ajuste', value: -x.value }));
+    const totalDed = deductions.reduce((a, x) => a + x.value, 0);
+    const netComputed = gross - totalDed;
+    const net = adj.realNet != null ? adj.realNet : netComputed;
+    const adv = job.advance && job.advance.on ? Math.min(Math.round(sal * (job.advance.pct || 0) / 100), Math.max(net, 0)) : 0;
+    return { ym, proventos, gross, inss, irrf: ir.tax, irBase: ir.base, simplified: ir.simplified, deductions, totalDed, netComputed, net, usedReal: adj.realNet != null, advance: adv, salaryPay: net - adv, fgts: Math.round(gross * TAX.fgts), hourly: Math.round(hourly), divisor: cltDivisor(job), businessDays: countBusinessDays(ym, st) };
+  }
+
+  /* 13º salário do ano: 1ª parcela sem descontos; 2ª com INSS e IRRF sobre o valor cheio */
+  function thirteenth(job, year, st) {
+    const sal = job.salary || 0;
+    const sumAd = (job.adicionais || []).filter(a => a.name).reduce((a, x) => a + pctOrFixed(x, sal), 0);
+    let avos = 12;
+    if (job.admission) {
+      const a = parse(job.admission);
+      if (a.y > year) avos = 0;
+      else if (a.y === year) avos = (12 - a.m + 1) - ((dim(a.y, a.m) - a.d + 1) >= 15 ? 0 : 1);
+    }
+    const gross = Math.round((sal + sumAd) / 12 * avos);
+    const p1 = Math.round(gross / 2);
+    const inss = calcInss(gross), ir = calcIrrf(gross, inss, job.dependents);
+    const p2 = gross - inss - ir.tax - p1;
+    const d = job.d13 || {};
+    const a = d.p1 || { m: 11, d: 30 }, b = d.p2 || { m: 12, d: 20 };
+    return { year, avos, gross, p1, inss, irrf: ir.tax, p2, p1Date: fixedDate(year, a.m, a.d, 'prev', st), p2Date: fixedDate(year, b.m, b.d, 'prev', st) };
+  }
+
+  /* Pagamentos da CLT até o mês de hoje (sem projetar meses futuros); 13º a partir de 1º de novembro */
+  function cltPayments(job, months, todayStr, st) {
+    const out = [], cur = ymOf(todayStr);
+    const from = job.trackFrom || cur;
+    const label = ym => { const [y, m] = ym.split('-'); return `${m}/${y.slice(2)}`; };
+    for (let ym = from; ym <= cur; ym = addMonth(ym, 1)) {
+      const p = payroll(job, (months || {})[job.id + '|' + ym], ym, st);
+      if (p.advance > 0) out.push({ key: `clt:${job.id}:${ym}:adv`, jobId: job.id, kind: 'adv', ym, label: `Adiantamento ${label(ym)}`, payDate: cltAdvanceDate(job, ym, st), total: p.advance });
+      if (p.salaryPay > 0) out.push({ key: `clt:${job.id}:${ym}:sal`, jobId: job.id, kind: 'sal', ym, label: `Salário ${label(ym)}`, payDate: cltSalaryDate(job, ym, st), total: p.salaryPay });
+    }
+    for (let y = parse(from + '-01').y; y <= parse(todayStr).y; y++) {
+      if (todayStr < `${y}-11-01` || from > `${y}-11`) continue;
+      const t = thirteenth(job, y, st);
+      if (t.p1 > 0) out.push({ key: `clt:${job.id}:${y}:13a`, jobId: job.id, kind: '13a', year: y, label: `13º salário ${y} · 1ª parcela`, payDate: t.p1Date, total: t.p1 });
+      if (t.p2 > 0) out.push({ key: `clt:${job.id}:${y}:13b`, jobId: job.id, kind: '13b', year: y, label: `13º salário ${y} · 2ª parcela`, payDate: t.p2Date, total: t.p2 });
+    }
+    return out;
+  }
+  function cltGroups(payments, confirmed, todayStr) {
+    return payments.map(p => {
+      const g = Object.assign({}, p, { clt: true, entries: [], companyId: p.jobId });
+      const c = confirmed && confirmed[p.key];
+      g.confirmed = c === g.total; g.changed = c != null && c !== g.total;
+      g.status = g.confirmed ? 'recebido' : (g.payDate <= todayStr ? 'confirmar' : 'agendado');
+      return g;
+    });
+  }
+
   /* ---------- Versão dos dados ---------- */
   function blank() {
-    return { v: CURRENT_VERSION, companies: [], entries: [], offs: {}, confirmed: {}, settings: { goal: 0, carnival: false, corpus: false, extra: [] } };
+    return { v: CURRENT_VERSION, companies: [], entries: [], offs: {}, confirmed: {}, clt: [], cltMonths: {}, settings: { goal: 0, carnival: false, corpus: false, extra: [] } };
   }
   function migrate(data) {
     if (!data || typeof data !== 'object') return blank();
     const d = Object.assign(blank(), data);
     d.settings = Object.assign(blank().settings, data.settings || {});
-    // futuras migrações: while (d.v < CURRENT_VERSION) { ...; d.v++ }
+    // v1 → v2: acrescenta o módulo CLT (vazio)
+    if (!Array.isArray(d.clt)) d.clt = [];
+    if (!d.cltMonths || typeof d.cltMonths !== 'object') d.cltMonths = {};
     d.v = CURRENT_VERSION;
     return d;
   }
@@ -496,6 +645,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
   const Core = {
     CURRENT_VERSION, pad, iso, parse, addDays, dow, dim, diffDays, today, validDate,
     easter, holidays, dayInfo, rateFor, fmtBRL, fmtNum, parseMoney, lineAmount, entryTotal, workedMinutes, fmtHours,
+    TAX, calcInss, calcIrrf, ymOf, addMonth, isBusinessDay, prevBusinessDay, nextBusinessDay, nthBusinessDay, countBusinessDays, cltSalaryDate, cltAdvanceDate, cltDivisor, payroll, thirteenth, cltPayments, cltGroups,
     weekEnd, fortnightEnd, monthEnd, payDate, periodGaps, defaultPeriods, groupEntries, composition, parseImport, blank, migrate
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
@@ -530,7 +680,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
   const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   const comp = id => S.companies.find(c => c.id === id);
   const todayStr = () => C.today();
-  const ui = { tab: 'home', cal: null, payTab: 'next', cmp: 'month', draft: null, offMode: false, lastCompany: null, hoursMonths: 2 };
+  const ui = { tab: 'home', cal: null, payTab: 'next', cmp: 'month', draft: null, offMode: false, lastCompany: null, hoursMonths: 2, cltId: null, cltYm: null };
 
   /* ---------- utilitários de DOM ---------- */
   function h(tag, props, ...kids) {
@@ -556,7 +706,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     biz: '<path d="M4 21V8l8-5 8 5v13"/><path d="M9 21v-6h6v6"/><path d="M9 11h.01M15 11h.01"/>',
     chev: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-    pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', moon: '<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>'
+    pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', work: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18"/>', moon: '<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>'
   };
   const icon = n => h('span', { html: `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`, style: 'display:inline-flex' });
 
@@ -680,7 +830,11 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     return true;
   }
   const entriesOn = date => S.entries.filter(e => e.date === date);
-  const groups = () => C.groupEntries(S.entries, S.confirmed, todayStr());
+  const groups = () => {
+    const g = C.groupEntries(S.entries, S.confirmed, todayStr());
+    const cg = (S.clt || []).flatMap(j => C.cltGroups(C.cltPayments(j, S.cltMonths, todayStr(), S.settings), S.confirmed, todayStr()));
+    return g.concat(cg).sort((a, b) => a.payDate < b.payDate ? -1 : a.payDate > b.payDate ? 1 : 0);
+  };
 
   function toggleOff(date) {
     if (entriesOn(date).length) { toast('Esse dia já tem lançamento'); return false; }
@@ -835,9 +989,9 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
         h('div', null, h('div', { class: 'xs b', style: 'color:var(--warn)' }, 'A CONFIRMAR'), h('div', { class: 'v num' }, money(sum)), h('div', { class: 'sm mut' }, `${confirmar.length} pagamento${confirmar.length > 1 ? 's' : ''} já na data`)),
         h('span', { class: 'pill warn' }, 'Conferir'));
     } else if (agendado.length) {
-      const g = agendado[0], c = comp(g.companyId);
+      const g = agendado[0], c = anyComp(g.companyId);
       nxt = h('button', { class: 'next', onclick: () => { ui.tab = 'pay'; ui.payTab = 'next'; render(); } },
-        h('div', null, h('div', { class: 'xs b mut' }, 'PRÓXIMO PAGAMENTO'), h('div', { class: 'v num' }, money(g.total)), h('div', { class: 'sm mut' }, `${fmtShort(g.payDate)} · ${c ? c.name : ''}`)),
+        h('div', null, h('div', { class: 'xs b mut' }, 'PRÓXIMO PAGAMENTO'), h('div', { class: 'v num' }, money(g.total)), h('div', { class: 'sm mut' }, `${fmtShort(g.payDate)} · ${g.clt ? g.label : (c ? c.name : '')}`)),
         h('span', { class: 'dot', style: `background:${c ? c.color : '#999'}` }));
     } else {
       nxt = h('div', { class: 'next' }, h('div', null, h('div', { class: 'xs b mut' }, 'PRÓXIMO PAGAMENTO'), h('div', { class: 'sm mut', style: 'margin-top:4px' }, 'Nada pendente. Lance um dia para ver aqui.')));
@@ -846,6 +1000,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     // donut do mês
     const ents = monthEntries(p.y, p.m);
     const per = S.companies.map(c => ({ c, total: ents.filter(e => e.companyId === c.id).reduce((s, e) => s + entryTotal(e), 0) })).filter(x => x.total > 0);
+    jobs().forEach(j => { if (!j.trackFrom || j.trackFrom <= C.ymOf(t)) { const n = payrollOf(j, C.ymOf(t)).net; if (n > 0) per.push({ c: { name: j.name + ' (CLT)', color: j.color }, total: n }); } });
     const total = per.reduce((s, x) => s + x.total, 0);
     const goal = S.settings.goal || 0;
     const R = 52, CIRC = 2 * Math.PI * R;
@@ -1019,15 +1174,15 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     return box;
   }
   function payCard(g) {
-    const c = comp(g.companyId) || { name: '—', color: '#999' };
+    const c = anyComp(g.companyId) || { name: '—', color: '#999' };
     const days = g.entries.length;
     const pill = g.status === 'recebido' ? h('span', { class: 'pill ok' }, 'Recebido') : g.status === 'confirmar' ? h('span', { class: 'pill warn' }, g.changed ? 'Valor mudou' : 'A confirmar') : h('span', { class: 'pill' }, 'Agendado');
     const card = h('div', { class: 'pay' },
       h('div', { class: 'bar', style: `background:${c.color}` }),
       h('div', { class: 'mid' },
-        h('button', { style: 'text-align:left;width:100%;min-height:44px', onclick: () => openPayDetail(g.key) },
+        h('button', { style: 'text-align:left;width:100%;min-height:44px', onclick: () => (g.clt ? openCltPayDetail(g) : openPayDetail(g.key)) },
           h('div', { class: 'row between' }, h('b', null, c.name), pill),
-          h('div', { class: 'row between', style: 'margin-top:4px' }, h('span', { class: 'sm mut' }, `${fmtShort(g.payDate)} · ${days} dia${days > 1 ? 's' : ''}`), h('span', { class: 'amt num' }, money(g.total)))),
+          h('div', { class: 'row between', style: 'margin-top:4px' }, h('span', { class: 'sm mut' }, g.clt ? `${g.label} · ${fmtDM(g.payDate)}` : `${fmtShort(g.payDate)} · ${days} dia${days > 1 ? 's' : ''}`), h('span', { class: 'amt num' }, money(g.total)))),
         g.status === 'confirmar' ? h('div', { class: 'go' }, h('button', { class: 'btn ok block', onclick: () => confirmGroup(g) }, icon('check'), 'Caiu na conta')) : null));
     return card;
   }
@@ -1035,6 +1190,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 
   function openPayDetail(key) {
     const g = groups().find(x => x.key === key); if (!g) { closeSheet(); return; }
+    if (g.clt) return openCltPayDetail(g);
     const c = comp(g.companyId) || { name: '—', color: '#999' };
     const comp_ = C.composition(g.entries);
     const rows = [];
@@ -1069,13 +1225,30 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     const max = Math.max(1, ...rows.map(r => r.total));
     const box = h('div', { class: 'stack' });
     box.append(h('div', { class: 'seg' }, ranges.map(([k, l]) => h('button', { 'aria-selected': String(ui.cmp === k), onclick: () => { ui.cmp = k; render(); } }, l))));
-    if (!rows.length) { box.append(h('div', { class: 'card empty' }, h('b', null, 'Sem dados no período'), 'Lance alguns dias para comparar as empresas.')); return box; }
-    box.append(h('div', { class: 'card stack' }, rows.map(r => h('div', { class: 'stack', style: 'gap:8px' },
+    const cur = curYm();
+    const cltRows = jobs().map(j => {
+      let ms = [];
+      if (ui.cmp === 'month') ms = [cur]; else if (ui.cmp === 'prev') ms = [C.addMonth(cur, -1)]; else for (let ym = j.trackFrom || cur; ym <= cur; ym = C.addMonth(ym, 1)) ms.push(ym);
+      ms = ms.filter(ym => !j.trackFrom || ym >= j.trackFrom);
+      const ps = ms.map(ym => payrollOf(j, ym));
+      return { j, months: ms.length, net: ps.reduce((a, p) => a + p.net, 0), gross: ps.reduce((a, p) => a + p.gross, 0), ded: ps.reduce((a, p) => a + p.totalDed, 0), days: ps.reduce((a, p) => a + p.businessDays, 0) };
+    }).filter(r => r.months > 0);
+    const dTot = rows.reduce((a, r) => a + r.total, 0), cTot = cltRows.reduce((a, r) => a + r.net, 0);
+    if (cltRows.length) box.append(h('section', { class: 'card stats' },
+      h('div', null, h('b', { class: 'num' }, money(dTot)), h('span', null, 'Diárias')),
+      h('div', null, h('b', { class: 'num' }, money(cTot)), h('span', null, 'CLT (líquido)')),
+      h('div', null, h('b', { class: 'num', style: 'color:var(--ok)' }, money(dTot + cTot)), h('span', null, 'Total'))));
+    if (!rows.length && !cltRows.length) { box.append(h('div', { class: 'card empty' }, h('b', null, 'Sem dados no período'), 'Lance alguns dias para comparar as empresas.')); return box; }
+    if (rows.length) box.append(h('div', { class: 'card stack' }, rows.map(r => h('div', { class: 'stack', style: 'gap:8px' },
       h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${r.c.color}` }), h('b', null, r.c.name)), h('b', { class: 'num', style: 'font-size:18px' }, money(r.total))),
       h('div', { class: 'bar-track' }, h('div', { class: 'bar-fill', style: `width:${Math.max(3, r.total / max * 100)}%;background:${r.c.color}` })),
       h('div', { class: 'row between sm mut' }, h('span', null, `${r.days} dia${r.days > 1 ? 's' : ''}`), h('span', null, `Média por dia: `, h('b', { class: 'num', style: 'color:var(--ink)' }, money(r.avg)))),
       r.mins ? h('div', { class: 'row between sm mut' }, h('span', null, `${C.fmtHours(r.mins)} trabalhadas`), h('span', null, 'Por hora: ', h('b', { class: 'num', style: 'color:var(--ink)' }, money(Math.round(r.total / (r.mins / 60)))))) : null,
       (r.c.goal && ui.cmp !== 'all') ? h('div', { class: 'xs mut' }, `Meta ${money(r.c.goal)} · ${Math.round(r.total / r.c.goal * 100)}%`) : null))));
+    if (cltRows.length) box.append(h('div', { class: 'card stack' }, h('h3', null, 'CLT · líquido dos holerites'), cltRows.map(r => h('div', { class: 'stack', style: 'gap:8px' },
+      h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${r.j.color}` }), h('b', null, r.j.name)), h('b', { class: 'num', style: 'font-size:18px' }, money(r.net))),
+      h('div', { class: 'row between sm mut' }, h('span', null, `Bruto ${money(r.gross)}`), h('span', null, `Descontos ${money(r.ded)}`)),
+      h('div', { class: 'row between sm mut' }, h('span', null, `${r.days} dias úteis`), h('span', null, 'Média por dia útil: ', h('b', { class: 'num', style: 'color:var(--ink)' }, money(r.days ? Math.round(r.net / r.days) : 0))))))));
     return box;
   }
 
@@ -1338,11 +1511,259 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     toast('Backup exportado');
   }
 
+  /* ---------- CLT ---------- */
+  const jobs = () => S.clt || (S.clt = []);
+  const job = id => jobs().find(j => j.id === id);
+  const anyComp = id => comp(id) || job(id);
+  const curYm = () => C.ymOf(todayStr());
+  const adjOf = (jid, ym) => (S.cltMonths || {})[jid + '|' + ym] || {};
+  const payrollOf = (j, ym) => C.payroll(j, adjOf(j.id, ym), ym, S.settings);
+  const ymLabel = ym => { const [y, m] = ym.split('-').map(Number); return `${cap(MONTHS[m - 1])} ${y}`; };
+  const STATUS = { recebido: ['ok', 'Recebido'], confirmar: ['warn', 'A confirmar'], agendado: ['', 'Agendado'] };
+  const statusPill = g => g ? h('span', { class: 'pill ' + STATUS[g.status][0] }, g.changed && g.status === 'confirmar' ? 'Valor mudou' : STATUS[g.status][1]) : null;
+  const numVal = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
+
+  function holeriteTable(p) {
+    const rows = [];
+    rows.push(h('tr', null, h('td', { colspan: 2, class: 'xs b mut' }, 'PROVENTOS')));
+    p.proventos.forEach(x => rows.push(h('tr', null, h('td', null, x.name), h('td', { class: 'num' + (x.value < 0 ? ' neg' : '') }, money(x.value)))));
+    rows.push(h('tr', null, h('td', { class: 'b' }, 'Total bruto'), h('td', { class: 'num b' }, money(p.gross))));
+    rows.push(h('tr', null, h('td', { colspan: 2, class: 'xs b mut' }, 'DESCONTOS')));
+    p.deductions.forEach(x => rows.push(h('tr', null, h('td', null, x.name), h('td', { class: 'num neg' }, '− ' + money(x.value)))));
+    rows.push(h('tr', null, h('td', { class: 'b' }, 'Total de descontos'), h('td', { class: 'num b neg' }, '− ' + money(p.totalDed))));
+    rows.push(h('tr', { class: 'tot' }, h('td', null, p.usedReal ? 'Líquido (informado)' : 'Líquido'), h('td', { class: 'num' }, money(p.net))));
+    if (p.advance) {
+      rows.push(h('tr', null, h('td', null, 'Adiantamento já pago'), h('td', { class: 'num neg' }, '− ' + money(p.advance))));
+      rows.push(h('tr', null, h('td', { class: 'b' }, 'Saldo do salário'), h('td', { class: 'num b' }, money(p.salaryPay))));
+    }
+    rows.push(h('tr', null, h('td', { class: 'xs mut' }, 'FGTS depositado pela empresa (8%)'), h('td', { class: 'num xs mut' }, money(p.fgts))));
+    return h('table', { class: 'comp' }, h('tbody', null, rows));
+  }
+
+  function viewClt() {
+    const wrap = h('div', { class: 'view' });
+    wrap.append(h('h1', null, 'CLT'));
+    if (!jobs().length) {
+      wrap.append(h('div', { class: 'card empty' }, h('b', null, 'Cadastre seu emprego CLT'),
+        'Informe salário, horário e regras de pagamento. O app calcula INSS, IRRF, FGTS, 13º e as datas de pagamento, e junta tudo com as suas diárias.',
+        h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn pri', onclick: () => openCltJob(null) }, icon('plus'), 'Cadastrar emprego CLT'))));
+      return wrap;
+    }
+    const j = job(ui.cltId) || jobs()[0]; ui.cltId = j.id;
+    const cur = curYm();
+    let ym = ui.cltYm && ui.cltYm <= cur ? ui.cltYm : cur; ui.cltYm = ym;
+    const p = payrollOf(j, ym);
+    if (jobs().length > 1) wrap.append(h('div', { class: 'chips' }, jobs().map(x => h('button', { class: 'chip', type: 'button', style: `--c:${x.color}`, title: x.name, 'aria-pressed': String(x.id === j.id), onclick: () => { ui.cltId = x.id; render(); } }, h('i', { style: `background:${x.color}` }), h('span', { class: 'cn' }, x.name)))));
+    const all = groups();
+    const gAdv = all.find(g => g.key === `clt:${j.id}:${ym}:adv`), gSal = all.find(g => g.key === `clt:${j.id}:${ym}:sal`);
+    const payRow = (g, label, date, val) => h('button', { class: 'item', disabled: g ? null : true, onclick: () => g && openCltPayDetail(g) },
+      h('span', { class: 'grow' }, h('b', null, label), h('span', { class: 'sm mut' }, fmtShort(date))), h('b', { class: 'num' }, money(val)), statusPill(g));
+    const card1 = h('section', { class: 'card stack' },
+      h('div', { class: 'row between' },
+        h('button', { class: 'icon-btn', 'aria-label': 'Mês anterior', onclick: () => { ui.cltYm = C.addMonth(ym, -1); render(); } }, icon('left')),
+        h('b', { style: 'font-size:17px' }, ymLabel(ym)),
+        h('button', { class: 'icon-btn', 'aria-label': 'Próximo mês', disabled: ym >= cur ? true : null, style: ym >= cur ? 'opacity:.35' : null, onclick: () => { ui.cltYm = C.addMonth(ym, 1); render(); } }, icon('right'))),
+      h('div', { class: 'hero' }, h('div', { class: 'cap' }, p.usedReal ? 'Líquido (informado do holerite)' : 'Líquido estimado do mês'), h('div', { class: 'big num' }, money(p.net)),
+        h('div', { class: 'grid2', style: 'margin-top:10px' },
+          h('div', null, h('div', { class: 'cap' }, 'Bruto'), h('b', { class: 'num' }, money(p.gross))),
+          h('div', null, h('div', { class: 'cap' }, 'Descontos'), h('b', { class: 'num' }, money(p.totalDed))))),
+      p.advance ? payRow(gAdv, 'Adiantamento', C.cltAdvanceDate(j, ym, S.settings), p.advance) : null,
+      payRow(gSal, 'Salário', C.cltSalaryDate(j, ym, S.settings), p.salaryPay));
+    const adj = adjOf(j.id, ym);
+    const hasAdj = adj.he50 || adj.he100 || adj.faltas || (adj.extras || []).length || adj.realNet != null;
+    const card2 = h('section', { class: 'card stack' },
+      h('div', { class: 'row between' }, h('h2', null, 'Holerite de ' + MONTHS[+ym.slice(5) - 1]), hasAdj ? h('span', { class: 'pill pri' }, 'Ajustado') : null),
+      holeriteTable(p),
+      h('div', { class: 'xs mut' }, `Estimativa com as tabelas de ${C.TAX.year}. Horas extras não incluem DSR. Se o valor do seu holerite for diferente, informe o líquido real em “Ajustar este mês”.`),
+      h('button', { class: 'btn block', onclick: () => openCltMonth(j, ym) }, icon('pen'), 'Ajustar este mês (horas extras, faltas, líquido real)'));
+    const y = C.parse(todayStr()).y, t13 = C.thirteenth(j, y, S.settings), fg = fgtsTotal(j);
+    const row = (title, sub, fn) => h('button', { class: 'item', onclick: fn }, h('span', { class: 'grow' }, h('b', null, title), h('span', { class: 'sm mut' }, sub)), icon('right'));
+    const card3 = h('section', { class: 'card' },
+      row(`13º salário ${y}`, t13.avos ? `${t13.avos}/12 · bruto ${money(t13.gross)}` : 'Sem direito neste ano', () => openCltThirteenth(j, y)),
+      h('div', { class: 'item' }, h('span', { class: 'grow' }, h('b', null, 'FGTS acumulado (estimado)'), h('span', { class: 'sm mut' }, `8% ao mês desde ${j.admission ? fmtDM(j.admission) + '/' + j.admission.slice(0, 4) : ymLabel(j.trackFrom || cur)}`)), h('b', { class: 'num' }, money(fg))),
+      row('Dados do emprego', `${j.name} · ${money(j.salary)}`, () => openCltJob(j)),
+      row('Novo emprego CLT', 'Adicionar outra empresa', () => openCltJob(null)));
+    wrap.append(card1, card2, card3);
+    return wrap;
+  }
+  function fgtsTotal(j) {
+    const cur = curYm(); let tot = 0, n = 0;
+    for (let ym = j.admission ? j.admission.slice(0, 7) : (j.trackFrom || cur); ym <= cur && n < 700; ym = C.addMonth(ym, 1), n++) tot += payrollOf(j, ym).fgts;
+    return tot;
+  }
+
+  function openCltMonth(j, ym) {
+    const a = JSON.parse(JSON.stringify(adjOf(j.id, ym)));
+    a.extras = a.extras || [];
+    const prev = h('div', { class: 'pill pri', style: 'align-self:flex-start' });
+    const upd = () => { prev.textContent = `Líquido calculado: ${money(C.payroll(j, Object.assign({}, a, { realNet: null }), ym, S.settings).netComputed)}`; };
+    const body = h('div', { class: 'stack' });
+    function build() {
+      body.replaceChildren();
+      const n = (key, label, step) => { const i = h('input', { type: 'text', inputmode: 'decimal', value: a[key] ? String(a[key]).replace('.', ',') : '', placeholder: '0', 'aria-label': label }); i.addEventListener('input', () => { a[key] = numVal(i.value); upd(); }); return field(label, i); };
+      body.append(h('div', { class: 'sub' }, h('h3', null, ymLabel(ym)), h('div', { class: 'grid2' }, n('he50', 'Horas extras 50% (h)'), n('he100', 'Horas extras 100% (h)')), n('faltas', 'Faltas (dias)')));
+      const ex = h('div', { class: 'sub' }, h('h3', null, 'Outros valores do mês'), h('div', { class: 'xs mut' }, 'Positivo = provento (ex.: bônus, comissão). Negativo = desconto (ex.: multa, adiantamento extra).'));
+      a.extras.forEach((x, i) => {
+        const nm = h('input', { type: 'text', value: x.name || '', placeholder: 'Nome', maxlength: '40' }); nm.addEventListener('input', () => { x.name = nm.value; });
+        ex.append(h('div', { class: 'exrow' }, h('div', { class: 'full' }, nm), moneyInput(x.value, v => { x.value = v || 0; upd(); }, { label: 'Valor (pode ser negativo)' }),
+          h('button', { class: 'btn danger sm', type: 'button', onclick: () => { a.extras.splice(i, 1); build(); } }, 'Remover')));
+      });
+      ex.append(h('button', { class: 'btn sm', type: 'button', onclick: () => { a.extras.push({ name: '', value: 0 }); build(); } }, icon('plus'), 'Adicionar valor'));
+      body.append(ex, prev);
+      body.append(h('div', { class: 'sub' }, h('h3', null, 'Conferir com o holerite'), h('div', { class: 'xs mut' }, 'Se o líquido do holerite real for diferente da estimativa, informe aqui. O app passa a usar o seu valor.'),
+        h('div', { class: 'field' }, h('span', null, 'Líquido real (opcional)'), moneyInput(a.realNet, v => { a.realNet = v; }, { label: 'Líquido real' }))));
+      body.append(h('button', { class: 'btn pri block', onclick: () => {
+        const clean = { he50: a.he50 || 0, he100: a.he100 || 0, faltas: a.faltas || 0, extras: a.extras.filter(x => x.value), realNet: a.realNet == null || a.realNet === 0 ? null : a.realNet };
+        const empty = !clean.he50 && !clean.he100 && !clean.faltas && !clean.extras.length && clean.realNet == null;
+        if (empty) delete S.cltMonths[j.id + '|' + ym]; else S.cltMonths[j.id + '|' + ym] = clean;
+        save(); toast('Mês ajustado'); closeSheet();
+      } }, 'Salvar'));
+      if (Object.keys(adjOf(j.id, ym)).length) body.append(h('button', { class: 'btn block', onclick: () => { delete S.cltMonths[j.id + '|' + ym]; save(); toast('Ajustes removidos'); closeSheet(); } }, 'Remover ajustes do mês'));
+      upd();
+    }
+    build();
+    openSheet('Ajustar ' + ymLabel(ym), body);
+  }
+
+  function openCltThirteenth(j, year) {
+    const t = C.thirteenth(j, year, S.settings), all = groups();
+    const g1 = all.find(g => g.key === `clt:${j.id}:${year}:13a`), g2 = all.find(g => g.key === `clt:${j.id}:${year}:13b`);
+    const line = (label, date, val, g) => h('div', { class: 'item' }, h('span', { class: 'grow' }, h('b', null, label), h('span', { class: 'sm mut' }, fmtShort(date))), h('b', { class: 'num' }, money(val)), statusPill(g));
+    openSheet(`13º salário ${year}`, h('div', { class: 'stack' },
+      h('div', { class: 'card' }, h('table', { class: 'comp' }, h('tbody', null,
+        h('tr', null, h('td', null, `Bruto (${t.avos}/12 avos)`), h('td', { class: 'num' }, money(t.gross))),
+        h('tr', null, h('td', null, 'INSS'), h('td', { class: 'num neg' }, '− ' + money(t.inss))),
+        h('tr', null, h('td', null, 'IRRF'), h('td', { class: 'num neg' }, '− ' + money(t.irrf))),
+        h('tr', { class: 'tot' }, h('td', null, 'Líquido total'), h('td', { class: 'num' }, money(t.p1 + t.p2)))))),
+      h('div', { class: 'card' }, line('1ª parcela (sem descontos)', t.p1Date, t.p1, g1), line('2ª parcela (com INSS e IRRF)', t.p2Date, t.p2, g2)),
+      h('div', { class: 'xs mut' }, 'A 1ª parcela é metade do bruto, sem descontos. INSS e IRRF do 13º incidem sobre o valor cheio e saem na 2ª parcela. Os pagamentos aparecem em Pagamentos a partir de 1º de novembro.')));
+  }
+
+  function openCltPayDetail(g) {
+    const j = job(g.jobId); if (!j) { closeSheet(); return; }
+    const body = h('div', { class: 'stack' });
+    body.append(h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${j.color}` }), h('b', null, j.name)), statusPill(g)));
+    body.append(h('div', null, h('div', { class: 'sm mut' }, g.label), h('div', { class: 'num b', style: 'font-size:28px' }, money(g.total)), h('div', { class: 'sm mut' }, `Pagamento em ${fmtLong(g.payDate)}`)));
+    if (g.ym) {
+      const p = payrollOf(j, g.ym);
+      body.append(h('div', { class: 'card' }, holeriteTable(p)));
+      body.append(h('button', { class: 'btn block', onclick: () => { ui.cltId = j.id; ui.cltYm = g.ym; ui.tab = 'clt'; closeSheet(true); render(); window.scrollTo(0, 0); } }, 'Abrir mês na aba CLT'));
+    } else openCltThirteenthInline(body, j, g.year);
+    if (g.status === 'recebido') body.append(h('button', { class: 'btn block', onclick: () => { delete S.confirmed[g.key]; save(); toast('Confirmação desfeita'); closeSheet(); } }, 'Desfazer confirmação'));
+    else if (g.status === 'confirmar') body.append(h('button', { class: 'btn ok block', onclick: () => { S.confirmed[g.key] = g.total; save(); toast('Pagamento confirmado'); closeSheet(); } }, icon('check'), 'Caiu na conta'));
+    openSheet('Detalhe do pagamento', body);
+  }
+  function openCltThirteenthInline(body, j, year) {
+    const t = C.thirteenth(j, year, S.settings);
+    body.append(h('div', { class: 'card' }, h('table', { class: 'comp' }, h('tbody', null,
+      h('tr', null, h('td', null, `13º bruto (${t.avos}/12)`), h('td', { class: 'num' }, money(t.gross))),
+      h('tr', null, h('td', null, '1ª parcela'), h('td', { class: 'num' }, money(t.p1))),
+      h('tr', null, h('td', null, 'INSS'), h('td', { class: 'num neg' }, '− ' + money(t.inss))),
+      h('tr', null, h('td', null, 'IRRF'), h('td', { class: 'num neg' }, '− ' + money(t.irrf))),
+      h('tr', { class: 'tot' }, h('td', null, '2ª parcela'), h('td', { class: 'num' }, money(t.p2)))))));
+  }
+
+  function openCltJob(existing) {
+    const def = { id: uid(), name: '', color: COLORS[(S.companies.length + jobs().length) % COLORS.length], salary: 0, dependents: 0, admission: '', trackFrom: curYm(),
+      sched: { start: '08:00', end: '17:00', brk: 60, days: [1, 2, 3, 4, 5] }, divisor: 0, payRule: { type: 'util', n: 5, day: 5, adjust: 'prev' },
+      advance: { on: false, day: 20, pct: 40, adjust: 'prev' }, d13: { p1: { m: 11, d: 30 }, p2: { m: 12, d: 20 } }, adicionais: [], benefits: [], vt: { on: false, cap: 0 }, health: 0, outros: [] };
+    const j = Object.assign(def, existing ? JSON.parse(JSON.stringify(existing)) : {});
+    j.sched = Object.assign({ start: '', end: '', brk: 0, days: [] }, j.sched); j.payRule = Object.assign({ n: 5, day: 5, adjust: 'prev' }, j.payRule);
+    j.advance = Object.assign({ day: 20, pct: 40, adjust: 'prev' }, j.advance); j.d13 = Object.assign({ p1: { m: 11, d: 30 }, p2: { m: 12, d: 20 } }, j.d13);
+    j.vt = Object.assign({ on: false, cap: 0 }, j.vt);
+    const body = h('div', { class: 'stack' });
+    const numIn = (obj, key, min, max, label, step) => { const i = h('input', { type: 'number', inputmode: 'numeric', min: String(min), max: String(max), step: step || '1', value: String(obj[key] == null ? '' : obj[key]), 'aria-label': label }); i.addEventListener('input', () => { const v = parseFloat(i.value); obj[key] = isNaN(v) ? min : Math.min(max, Math.max(min, v)); }); return i; };
+    const sel = (obj, key, opts, label, after) => { const s = h('select', { 'aria-label': label }, opts.map(([k, l]) => h('option', { value: k, selected: String(obj[key]) === String(k) }, l))); s.addEventListener('change', () => { obj[key] = isNaN(+s.value) || s.value === '' ? s.value : +s.value; if (after) after(); }); return s; };
+    const ADJ = [['prev', 'Antecipar p/ dia útil anterior'], ['next', 'Passar p/ próximo dia útil'], ['none', 'Manter o dia']];
+    function build() {
+      body.replaceChildren();
+      const nameIn = h('input', { type: 'text', value: j.name, placeholder: 'Ex.: Empresa Alfa', maxlength: '40' }); nameIn.addEventListener('input', () => { j.name = nameIn.value; });
+      body.append(field('Nome da empresa', nameIn));
+      body.append(h('div', { class: 'field' }, h('span', null, 'Cor'), h('div', { class: 'swatches' }, COLORS.map(col => h('button', { type: 'button', 'aria-label': 'Cor ' + col, 'aria-pressed': String(j.color === col), style: `background:${col}`, onclick: () => { j.color = col; build(); } })))));
+      body.append(h('div', { class: 'field' }, h('span', null, 'Salário bruto mensal'), moneyInput(j.salary, v => { j.salary = v || 0; }, { big: true, label: 'Salário bruto' })));
+      const adm = h('input', { type: 'date', value: j.admission || '', 'aria-label': 'Data de admissão' }); adm.addEventListener('change', () => { j.admission = adm.value; });
+      const trk = h('input', { type: 'month', value: j.trackFrom || '', 'aria-label': 'Acompanhar a partir de' }); trk.addEventListener('change', () => { if (trk.value) j.trackFrom = trk.value; });
+      body.append(h('div', { class: 'sub' }, h('h3', null, 'Contrato'),
+        h('div', { class: 'grid2' }, field('Dependentes (IR)', numIn(j, 'dependents', 0, 20, 'Dependentes')), field('Admissão (opcional)', adm)),
+        field('Acompanhar a partir de (mês)', trk),
+        h('div', { class: 'xs mut' }, 'A admissão serve para o 13º proporcional e o FGTS. O app só gera pagamentos a partir do mês escolhido em “Acompanhar a partir de”.')));
+      // horário
+      const sIn = h('input', { type: 'time', value: j.sched.start, 'aria-label': 'Entrada' }); sIn.addEventListener('change', () => { j.sched.start = sIn.value; });
+      const eIn = h('input', { type: 'time', value: j.sched.end, 'aria-label': 'Saída' }); eIn.addEventListener('change', () => { j.sched.end = eIn.value; });
+      const days = h('div', { class: 'days7', role: 'group', 'aria-label': 'Dias de trabalho' }, ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((l, i) => h('button', { type: 'button', 'aria-label': DOWFULL[i], 'aria-pressed': String(j.sched.days.includes(i)), onclick: () => { const k = j.sched.days.indexOf(i); if (k >= 0) j.sched.days.splice(k, 1); else j.sched.days.push(i); build(); } }, l)));
+      const wm = C.workedMinutes(j.sched.start, j.sched.end, j.sched.brk);
+      body.append(h('div', { class: 'sub' }, h('h3', null, 'Horário de trabalho'),
+        h('div', { class: 'grid2' }, field('Entrada', sIn), field('Saída', eIn)), field('Intervalo (minutos)', numIn(j.sched, 'brk', 0, 600, 'Intervalo', '5')),
+        h('div', { class: 'field' }, h('span', null, 'Dias da semana'), days),
+        h('span', { class: 'pill pri', style: 'align-self:flex-start' }, wm == null ? 'Defina entrada e saída' : `${C.fmtHours(wm)} por dia · ${C.fmtHours(wm * j.sched.days.length)} por semana`),
+        field('Divisor de horas do mês (opcional)', h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '300', placeholder: `Automático: ${C.cltDivisor(Object.assign({}, j, { divisor: 0 }))}`, value: j.divisor ? String(j.divisor) : '', 'aria-label': 'Divisor', oninput: e => { j.divisor = parseInt(e.target.value, 10) || 0; } }))));
+      // pagamento
+      const rule = j.payRule;
+      const ruleBox = h('div', { class: 'stack' });
+      if (rule.type === 'util') ruleBox.append(field('Qual dia útil do mês seguinte?', numIn(rule, 'n', 1, 23, 'Dia útil')));
+      else ruleBox.append(h('div', { class: 'grid2' }, field('Dia do mês seguinte', numIn(rule, 'day', 1, 31, 'Dia')), field('Se cair em fim de semana', sel(rule, 'adjust', ADJ, 'Ajuste'))));
+      const p1 = j.d13.p1, p2 = j.d13.p2;
+      body.append(h('div', { class: 'sub' }, h('h3', null, 'Pagamento do salário'),
+        sel(rule, 'type', [['util', 'Nº dia útil do mês seguinte'], ['dia', 'Dia fixo do mês seguinte']], 'Regra', build), ruleBox,
+        h('div', { class: 'row between' }, h('b', null, 'Adiantamento (vale)'), toggle(j.advance.on, v => { j.advance.on = v; build(); }, 'Adiantamento')),
+        j.advance.on ? h('div', { class: 'stack' }, h('div', { class: 'grid2' }, field('Dia do mês', numIn(j.advance, 'day', 1, 31, 'Dia do adiantamento')), field('% do salário', numIn(j.advance, 'pct', 1, 100, 'Percentual'))), field('Se cair em fim de semana', sel(j.advance, 'adjust', ADJ, 'Ajuste do adiantamento'))) : null,
+        h('div', { class: 'xs mut' }, 'Adiantamento é pago na competência, sem descontos, e abatido do salário. 13º: 1ª parcela e 2ª parcela nas datas abaixo (caindo em fim de semana, antecipa).'),
+        h('div', { class: 'grid2' }, field('13º 1ª parcela: dia', numIn(p1, 'd', 1, 31, 'Dia 1ª parcela')), field('mês (1–12)', numIn(p1, 'm', 1, 12, 'Mês 1ª parcela'))),
+        h('div', { class: 'grid2' }, field('13º 2ª parcela: dia', numIn(p2, 'd', 1, 31, 'Dia 2ª parcela')), field('mês (1–12)', numIn(p2, 'm', 1, 12, 'Mês 2ª parcela')))));
+      // listas
+      const listEditor = (title, hint, arr, make, rowFn, addLabel) => {
+        const box = h('div', { class: 'sub' }, h('h3', null, title), hint ? h('div', { class: 'xs mut' }, hint) : null);
+        arr.forEach((x, i) => box.append(rowFn(x, i)));
+        box.append(h('button', { class: 'btn sm', type: 'button', onclick: () => { arr.push(make()); build(); } }, icon('plus'), addLabel));
+        return box;
+      };
+      const kindRow = (x, i, arr, kinds) => {
+        const nm = h('input', { type: 'text', value: x.name, placeholder: 'Nome', maxlength: '40' }); nm.addEventListener('input', () => { x.name = nm.value; });
+        const valBox = h('div');
+        const fill = () => { valBox.replaceChildren(x.kind === 'pct' ? (() => { const n = h('input', { type: 'text', inputmode: 'decimal', value: x.value ? String(x.value).replace('.', ',') : '', placeholder: '% do salário', 'aria-label': 'Percentual' }); n.addEventListener('input', () => { x.value = numVal(n.value); }); return n; })() : moneyInput(x.value, v => { x.value = v || 0; }, { label: 'Valor' })); };
+        const k = sel(x, 'kind', kinds, 'Tipo', fill); fill();
+        return h('div', { class: 'exrow' }, h('div', { class: 'full' }, nm), k, valBox, h('button', { class: 'btn danger sm full', type: 'button', onclick: () => { arr.splice(i, 1); build(); } }, 'Remover'));
+      };
+      body.append(listEditor('Adicionais no salário', 'Ex.: periculosidade 30%, insalubridade, gratificação. Entram na base de INSS, IRRF, FGTS e 13º.', j.adicionais, () => ({ id: uid(), name: '', kind: 'pct', value: 0 }), (x, i) => kindRow(x, i, j.adicionais, [['pct', '% do salário'], ['fixed', 'Valor fixo']]), 'Adicionar adicional'));
+      const vtCap = h('div', { class: 'field' }, h('span', null, 'Custo real do VT no mês (opcional; limita o desconto)'), moneyInput(j.vt.cap, v => { j.vt.cap = v || 0; }, { label: 'Custo do VT' }));
+      body.append(h('div', { class: 'sub' }, h('h3', null, 'Descontos'),
+        h('div', { class: 'row between' }, h('div', null, h('b', null, 'Vale-transporte'), h('div', { class: 'xs mut' }, 'Desconta até 6% do salário base')), toggle(j.vt.on, v => { j.vt.on = v; build(); }, 'Vale-transporte')),
+        j.vt.on ? vtCap : null,
+        h('div', { class: 'field' }, h('span', null, 'Plano de saúde / odontológico (por mês)'), moneyInput(j.health, v => { j.health = v || 0; }, { label: 'Plano de saúde' }))));
+      body.append(listEditor('Outros descontos', 'Ex.: coparticipação, seguro de vida, mensalidade sindical, consignado.', j.outros, () => ({ id: uid(), name: '', kind: 'fixed', value: 0 }), (x, i) => kindRow(x, i, j.outros, [['fixed', 'Valor fixo'], ['pct', '% do salário']]), 'Adicionar desconto'));
+      body.append(listEditor('Benefícios (só informativo)', 'Vale-alimentação, vale-refeição etc. Não entram no líquido nem nos descontos.', j.benefits, () => ({ id: uid(), name: '', value: 0 }), (x, i) => {
+        const nm = h('input', { type: 'text', value: x.name, placeholder: 'Nome', maxlength: '40' }); nm.addEventListener('input', () => { x.name = nm.value; });
+        return h('div', { class: 'exrow' }, h('div', { class: 'full' }, nm), moneyInput(x.value, v => { x.value = v || 0; }, { label: 'Valor mensal' }), h('button', { class: 'btn danger sm', type: 'button', onclick: () => { j.benefits.splice(i, 1); build(); } }, 'Remover'));
+      }, 'Adicionar benefício'));
+      const acts = h('div', { class: 'stack' }, h('button', { class: 'btn pri block', type: 'button', onclick: saveJob }, 'Salvar emprego'));
+      if (existing) acts.append(twoStep('Excluir emprego', 'Excluir emprego e ajustes dos meses', () => {
+        S.clt = S.clt.filter(x => x.id !== j.id);
+        Object.keys(S.cltMonths).forEach(k => { if (k.startsWith(j.id + '|')) delete S.cltMonths[k]; });
+        Object.keys(S.confirmed).forEach(k => { if (k.startsWith(`clt:${j.id}:`)) delete S.confirmed[k]; });
+        ui.cltId = null; save(); toast('Emprego excluído'); closeSheet();
+      }));
+      body.append(acts);
+    }
+    function saveJob() {
+      if (!j.name.trim()) { toast('Dê um nome à empresa'); return; }
+      if (!j.salary) { toast('Informe o salário bruto'); return; }
+      if (!/^\d{4}-\d{2}$/.test(j.trackFrom || '')) { toast('Escolha o mês de início do acompanhamento'); return; }
+      if (!!j.sched.start !== !!j.sched.end) { toast('Informe a entrada e a saída (ou deixe as duas vazias)'); return; }
+      j.name = j.name.trim();
+      j.adicionais = j.adicionais.filter(x => x.name.trim()); j.outros = j.outros.filter(x => x.name.trim()); j.benefits = j.benefits.filter(x => x.name.trim());
+      const i = S.clt.findIndex(x => x.id === j.id);
+      if (i >= 0) S.clt[i] = j; else S.clt.push(j);
+      ui.cltId = j.id; ui.cltYm = null; save(); toast('Emprego salvo'); closeSheet();
+    }
+    build();
+    openSheet(existing ? 'Editar emprego CLT' : 'Novo emprego CLT', body);
+  }
+
   /* ---------- navegação e render ---------- */
-  const TABS = [['home', 'Início', 'home'], ['cal', 'Calendário', 'cal'], ['pay', 'Pagamentos', 'pay'], ['biz', 'Empresas', 'biz']];
+  const TABS = [['home', 'Início', 'home'], ['cal', 'Calendário', 'cal'], ['pay', 'Pagamentos', 'pay'], ['clt', 'CLT', 'work'], ['biz', 'Empresas', 'biz']];
   function render() {
     const main = document.getElementById('view');
-    const views = { home: viewHome, cal: viewCal, pay: viewPay, biz: viewBiz };
+    const views = { home: viewHome, cal: viewCal, pay: viewPay, clt: viewClt, biz: viewBiz };
     const keepScroll = main.dataset.tab === ui.tab ? window.scrollY : 0;
     main.dataset.tab = ui.tab;
     main.replaceChildren(views[ui.tab]());
