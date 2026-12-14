@@ -513,12 +513,23 @@
       h('button', { class: 'btn pri', style: 'flex:1', onclick: () => openEntry(null, s) }, 'Lançar dia'))));
     if (es.length) {
       const tot = es.reduce((a, e) => a + entryTotal(e), 0), mins = sumMins(es);
-      body.append(h('div', { class: 'card' },
-        es.map(e => { const c = comp(e.companyId); return h('button', { class: 'item', onclick: () => openEntry(e, s) },
-          h('span', { class: 'dot', style: `background:${c ? c.color : '#999'}` }),
-          h('span', { class: 'grow' }, h('b', null, c ? c.name : '—'), h('span', { class: 'sm mut' }, [timeLabel(e), entryMins(e) != null ? C.fmtHours(entryMins(e)) : '', `pgto ${fmtDM(e.payDate)}`].filter(Boolean).join(' · '))),
-          h('b', { class: 'num' }, money(entryTotal(e)))); }),
-        h('div', { class: 'row between', style: 'padding:12px 4px 2px' }, h('b', null, es.length > 1 ? `Total do dia (${es.length} empresas)` : 'Total do dia', mins ? ` · ${C.fmtHours(mins)}` : ''), h('b', { class: 'num', style: 'font-size:18px' }, money(tot)))));
+      const gs = groups();
+      const ln = (label, val, neg) => h('div', { class: 'row between sm' }, h('span', { class: 'mut' }, label), h('span', { class: 'num', style: neg ? 'color:var(--bad)' : null }, neg ? `− ${money(Math.abs(val))}` : money(val)));
+      es.forEach(e => {
+        const c = comp(e.companyId), g = gs.find(x => x.entries && x.entries.some(y => y.id === e.id));
+        const mn = entryMins(e);
+        body.append(h('div', { class: 'card stack', style: 'gap:8px' },
+          h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${c ? c.color : '#999'}` }), h('b', null, c ? c.name : '—')), h('b', { class: 'num', style: 'font-size:18px' }, money(entryTotal(e)))),
+          h('div', { class: 'stack', style: 'gap:4px' },
+            ln('Diária', e.base || 0),
+            (e.lines || []).map(l => { const v = C.lineAmount ? C.lineAmount(l) : 0; const q = l.kind === 'unit' ? ` · ${l.qty || 0} × ${money(l.value || 0)}` : ''; return ln(`${l.name}${q}`, v, l.kind === 'discount'); }),
+            e.avulso ? ln('Avulso', e.avulso) : null),
+          (timeLabel(e) || mn != null) ? h('div', { class: 'sm mut' }, [timeLabel(e), mn != null ? C.fmtHours(mn) + ' trabalhadas' : ''].filter(Boolean).join(' · ')) : null,
+          e.note ? h('div', { class: 'sm mut' }, `Obs.: ${e.note}`) : null,
+          h('div', { class: 'row between' }, h('span', { class: 'sm mut' }, `Pagamento ${fmtShort(e.payDate)}`), statusPill(g)),
+          h('button', { class: 'btn block', onclick: () => openEntry(e, s) }, icon('pen'), 'Editar')));
+      });
+      if (es.length > 1) body.append(h('div', { class: 'row between', style: 'padding:2px 4px' }, h('b', null, `Total do dia (${es.length} empresas)`, mins ? ` · ${C.fmtHours(mins)}` : ''), h('b', { class: 'num', style: 'font-size:18px' }, money(tot))));
       body.append(h('button', { class: 'btn pri block', onclick: () => openEntry(null, s) }, icon('plus'), 'Lançar outra empresa neste dia'));
     }
     openSheet(fmtLong(s), body);
