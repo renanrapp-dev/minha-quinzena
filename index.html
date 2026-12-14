@@ -233,6 +233,11 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 .days7 button[aria-pressed=true]{background:var(--pri);color:var(--pri-ink)}
 .item:disabled{opacity:.85}
 
+.chip,.sortlist .item{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.dragging{position:relative;z-index:30;box-shadow:0 10px 28px rgba(20,20,60,.28);transition:none!important;opacity:.96}
+.sorting{touch-action:none;cursor:grabbing}
+.sorting>*:not(.dragging){transition:none}
+
 </style>
 </head>
 <body>
@@ -725,6 +730,64 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 2600);
   }
 
+
+  /* Reordenar segurando e arrastando (toque longo). Funciona em grade (chips) e em lista. */
+  function sortable(box, onDone) {
+    let st = null;
+    const items = () => [...box.children].filter(e => e.dataset && e.dataset.id);
+    const clear = () => { if (!st) return; clearTimeout(st.timer); st = null; };
+    const place = (el, x, y) => {
+      el.style.transform = '';
+      const r = el.getBoundingClientRect();
+      el.style.transform = `translate(${x - (r.left + r.width / 2)}px, ${y - (r.top + r.height / 2)}px) scale(1.04)`;
+    };
+    box.addEventListener('contextmenu', e => { if (e.target.closest('[data-id]')) e.preventDefault(); });
+    box.addEventListener('touchmove', e => { if (st && st.on && e.cancelable) e.preventDefault(); }, { passive: false });
+    box.addEventListener('pointerdown', e => {
+      const el = e.target.closest('[data-id]'); if (!el || el.parentNode !== box || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      if (items().length < 2) return;
+      st = { el, id: e.pointerId, x0: e.clientX, y0: e.clientY, on: false };
+      st.timer = setTimeout(() => {
+        if (!st) return; st.on = true;
+        try { box.setPointerCapture(st.id); } catch (_) { /* ok */ }
+        el.classList.add('dragging'); box.classList.add('sorting');
+        if (navigator.vibrate) try { navigator.vibrate(18); } catch (_) { /* ok */ }
+        place(el, st.x0, st.y0);
+      }, 380);
+    });
+    box.addEventListener('pointermove', e => {
+      if (!st || e.pointerId !== st.id) return;
+      if (!st.on) { if (Math.hypot(e.clientX - st.x0, e.clientY - st.y0) > 9) clear(); return; }
+      const el = st.el; el.style.transform = '';
+      const others = items().filter(x => x !== el);
+      const hit = others.find(o => { const r = o.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+      if (hit) {
+        const all = items(); const after = all.indexOf(hit) > all.indexOf(el);
+        box.insertBefore(el, after ? hit.nextSibling : hit);
+      }
+      place(el, e.clientX, e.clientY);
+    });
+    const end = e => {
+      if (!st || e.pointerId !== st.id) return;
+      const was = st.on, el = st.el; clear();
+      if (!was) return;
+      el.classList.remove('dragging'); box.classList.remove('sorting'); el.style.transform = '';
+      try { box.releasePointerCapture(e.pointerId); } catch (_) { /* ok */ }
+      const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
+      box.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => box.removeEventListener('click', swallow, true), 400);
+      if (e.type !== 'pointercancel') onDone(items().map(x => x.dataset.id));
+    };
+    box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
+  }
+  function reorderCompanies(ids) {
+    const pos = new Map(ids.map((id, i) => [id, i]));
+    const before = S.companies.map(c => c.id).join();
+    S.companies.sort((a, b) => pos.get(a.id) - pos.get(b.id));
+    if (S.companies.map(c => c.id).join() !== before) { save(); toast('Ordem salva'); }
+    render();
+  }
+
   /* folha (bottom sheet) */
   let sheetEl = null, sheetOnClose = null;
   function openSheet(title, body, onClose) {
@@ -874,8 +937,9 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
       root.replaceChildren();
       const c = company();
       // empresa
-      root.append(h('div', { class: 'chips', role: 'group', 'aria-label': 'Empresa' }, S.companies.map(x =>
-        h('button', { class: 'chip', type: 'button', style: `--c:${x.color}`, 'aria-pressed': String(x.id === d.companyId), title: x.name, onclick: () => { if (x.id === d.companyId) return; d.companyId = x.id; applyCompany(d, false); build(); } }, h('i', { style: `background:${x.color}` }), h('span', { class: 'cn' }, x.name)))));
+      const chipBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'Empresa. Segure e arraste para mudar a ordem' }, S.companies.map(x =>
+        h('button', { class: 'chip', type: 'button', 'data-id': x.id, style: `--c:${x.color}`, 'aria-pressed': String(x.id === d.companyId), title: x.name, onclick: () => { if (x.id === d.companyId) return; d.companyId = x.id; applyCompany(d, false); build(); } }, h('i', { style: `background:${x.color}` }), h('span', { class: 'cn' }, x.name))));
+      sortable(chipBox, reorderCompanies); root.append(chipBox);
       dayLine = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' });
       root.append(dayLine);
       // diária
@@ -1271,9 +1335,11 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     wrap.append(h('h1', null, 'Empresas'));
     const list = h('section', { class: 'card' });
     if (!S.companies.length) list.append(h('div', { class: 'empty', style: 'padding:12px' }, h('b', null, 'Nenhuma empresa ainda'), 'Cadastre para começar a lançar.'));
-    S.companies.forEach(c => list.append(h('button', { class: 'item', onclick: () => openCompany(c) },
+    const rows = h('div', { class: 'sortlist' });
+    S.companies.forEach(c => rows.append(h('button', { class: 'item', 'data-id': c.id, onclick: () => openCompany(c) },
       h('span', { class: 'dot', style: `background:${c.color}` }),
       h('span', { class: 'grow' }, h('b', null, c.name), h('span', { class: 'sm mut' }, `Semana ${money(c.rates.wk || 0)} · ${payLabel(c.pay)}${c.sched && c.sched.start && c.sched.end ? ` · ${c.sched.start}–${c.sched.end}` : ''}`)), icon('right'))));
+    if (S.companies.length) { sortable(rows, reorderCompanies); list.append(rows); if (S.companies.length > 1) list.append(h('div', { class: 'xs mut', style: 'padding:8px 4px 0' }, 'Segure e arraste uma empresa para mudar a ordem.')); }
     list.append(h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => openCompany(null) }, icon('plus'), 'Nova empresa'));
     const goal = S.settings.goal;
     const rowBtn = (title, sub, fn) => h('button', { class: 'item', onclick: fn }, h('span', { class: 'grow' }, h('b', null, title), h('span', { class: 'sm mut' }, sub)), icon('right'));

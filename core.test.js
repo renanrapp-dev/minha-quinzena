@@ -148,8 +148,153 @@ test('Importar texto colado', () => {
 
 test('Migração de dados mantém estrutura', () => {
   const d = C.migrate({ companies: [{ id: 'x' }] });
-  assert.equal(d.v, 1);
+  assert.equal(d.v, 2);
   assert.deepEqual(d.entries, []);
+  assert.deepEqual(d.clt, []);
   assert.equal(d.settings.corpus, false);
-  assert.equal(C.migrate(null).v, 1);
+  assert.equal(C.migrate(null).v, 2);
+});
+
+test('Pagamento: períodos com dia fixo (1–15 paga dia 20; 16–fim paga dia 6 do mês seguinte)', () => {
+  const pay = { type: 'periods', periods: C.defaultPeriods() };
+  assert.equal(C.payDate(pay, '2026-10-01'), '2026-10-20');
+  assert.equal(C.payDate(pay, '2026-10-15'), '2026-10-20');
+  assert.equal(C.payDate(pay, '2026-10-16'), '2026-11-06');
+  assert.equal(C.payDate(pay, '2026-10-31'), '2026-11-06');
+  assert.equal(C.payDate(pay, '2026-02-28'), '2026-03-06');
+  assert.equal(C.payDate(pay, '2026-12-20'), '2027-01-06'); // vira o ano
+  // dia de pagamento maior que o mês: ajusta para o último dia
+  assert.equal(C.payDate({ type: 'periods', periods: [{ from: 1, to: 31, day: 31, month: 'next' }] }, '2026-01-10'), '2026-02-28');
+  // três períodos
+  const tres = { type: 'periods', periods: [{ from: 1, to: 10, day: 15, month: 'same' }, { from: 11, to: 20, day: 25, month: 'same' }, { from: 21, to: 31, day: 5, month: 'next' }] };
+  assert.deepEqual(['2026-05-10', '2026-05-11', '2026-05-21'].map(d => C.payDate(tres, d)), ['2026-05-15', '2026-05-25', '2026-06-05']);
+  assert.deepEqual(C.periodGaps(pay.periods), []);
+  assert.deepEqual(C.periodGaps([{ from: 1, to: 15 }, { from: 18, to: 31 }]), [16, 17]);
+});
+
+test('Horas trabalhadas', () => {
+  assert.equal(C.workedMinutes('07:00', '16:00', 60), 480);
+  assert.equal(C.workedMinutes('08:00', '17:30', 0), 570);
+  assert.equal(C.workedMinutes('22:00', '06:00', 0), 480); // vira a meia-noite
+  assert.equal(C.workedMinutes('07:00', '', 0), null);
+  assert.equal(C.workedMinutes('7:00', '16:00', 90), 450);
+  assert.equal(C.workedMinutes('08:00', '09:00', 120), 0);
+  assert.equal(C.fmtHours(480), '8h');
+  assert.equal(C.fmtHours(570), '9h30');
+  assert.equal(C.fmtHours(65), '1h05');
+  assert.equal(C.fmtHours(null), '—');
+});
+
+test('CLT: INSS progressivo 2026 e teto', () => {
+  assert.equal(C.calcInss(162100), 12158); // 7,5% de 1.621,00 (arredonda 121,575)
+  assert.equal(C.calcInss(300000), 24860);
+  assert.equal(C.calcInss(1000000), 98809); // teto: R$ 988,09
+  assert.equal(C.calcInss(2000000), 98809);
+  assert.equal(C.calcInss(0), 0);
+});
+
+test('CLT: IRRF 2026 (isenção até 5 mil, redutor até 7.350, tabela acima)', () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) <= 1, `${a} ≠ ${b}`);
+  assert.equal(C.calcIrrf(300000, C.calcInss(300000), 0).tax, 0);
+  assert.equal(C.calcIrrf(500000, C.calcInss(500000), 0).tax, 0); // exatamente 5.000
+  // exemplo da Receita: R$ 6.000 sem outras deduções → desconto simplificado + redutor = R$ 394,53
+  near(C.calcIrrf(600000, 0, 0).tax, 39453);
+  assert.equal(C.calcIrrf(600000, 0, 0).simplified, true);
+  // com INSS real de 6.000 as deduções legais vencem o simplificado
+  const inss6 = C.calcInss(600000);
+  const r = C.calcIrrf(600000, inss6, 0);
+  assert.equal(r.simplified, false);
+  assert.ok(r.tax > 30000 && r.tax < 40000);
+  // acima de 7.350: sem redutor — 10.000 com INSS do teto
+  const r10 = C.calcIrrf(1000000, C.calcInss(1000000), 0);
+  near(r10.tax, Math.round((1000000 - 98809) * 0.275 - 90873));
+  // dependentes reduzem o imposto
+  assert.ok(C.calcIrrf(600000, inss6, 2).tax < r.tax);
+});
+
+test('CLT: dias úteis, 5º dia útil e antecipação', () => {
+  const st = {};
+  assert.equal(C.nthBusinessDay(2026, 12, 5, st), '2026-12-07'); // 1,2,3,4 (ter–sex) e 7 (seg)
+  assert.equal(C.nthBusinessDay(2027, 1, 5, st), '2027-01-08'); // 01/01 é feriado
+  assert.equal(C.isBusinessDay('2026-12-25', st), false);
+  assert.equal(C.prevBusinessDay('2026-12-20', st), '2026-12-18'); // domingo → sexta
+  assert.equal(C.countBusinessDays('2026-12', st), 22); // 23 dias de seg–sex menos o Natal
+  assert.equal(C.addMonth('2026-12', 1), '2027-01');
+  assert.equal(C.addMonth('2026-01', -1), '2025-12');
+});
+
+const JOB = { id: 'J', name: 'Empresa CLT', color: '#0ea5e9', salary: 300000, dependents: 0, admission: '2024-03-10', trackFrom: '2026-10',
+  sched: { start: '08:00', end: '17:00', brk: 60, days: [1, 2, 3, 4, 5] }, payRule: { type: 'util', n: 5 }, advance: { on: true, day: 20, pct: 40, adjust: 'prev' },
+  d13: { p1: { m: 11, d: 30 }, p2: { m: 12, d: 20 } }, adicionais: [], benefits: [], vt: { on: true, cap: 0 }, health: 15000, outros: [] };
+
+test('CLT: holerite do mês (salário 3.000, VT 6%, plano 150, adiantamento 40%)', () => {
+  const p = C.payroll(JOB, {}, '2026-11', {});
+  assert.equal(p.gross, 300000);
+  assert.equal(p.inss, 24860);
+  assert.equal(p.irrf, 0);
+  assert.equal(p.deductions.find(d => d.name.startsWith('Vale')).value, 18000);
+  assert.equal(p.netComputed, 300000 - 24860 - 18000 - 15000);
+  assert.equal(p.advance, 120000);
+  assert.equal(p.salaryPay, p.net - 120000);
+  assert.equal(p.fgts, 24000);
+  assert.equal(p.divisor, 200); // 8h líquidas × 5 dias = 40 h/sem
+});
+
+test('CLT: divisor, horas extras, faltas e ajustes', () => {
+  assert.equal(C.cltDivisor(JOB), 200); // 8h líquidas × 5 dias = 40 h/sem → 200
+  const p = C.payroll(JOB, { he50: 10, he100: 2, faltas: 1, extras: [{ name: 'Bônus', value: 10000 }, { name: 'Desc. extra', value: -5000 }] }, '2026-11', {});
+  const hourly = 300000 / 200; // 1.500 centavos
+  assert.equal(p.proventos.find(x => x.name.startsWith('Horas extras 50')).value, Math.round(hourly * 1.5 * 10));
+  assert.equal(p.proventos.find(x => x.name.startsWith('Horas extras 100')).value, Math.round(hourly * 2 * 2));
+  assert.equal(p.proventos.find(x => x.name.startsWith('Faltas')).value, -10000);
+  assert.equal(p.gross, 300000 - 10000 + 22500 + 6000 + 10000);
+  assert.equal(p.deductions.find(d => d.name === 'Desc. extra').value, 5000);
+  const real = C.payroll(JOB, { realNet: 250000 }, '2026-11', {});
+  assert.equal(real.net, 250000); assert.equal(real.usedReal, true);
+});
+
+test('CLT: adicional (periculosidade 30%) entra na base', () => {
+  const j = Object.assign({}, JOB, { adicionais: [{ name: 'Periculosidade', kind: 'pct', value: 30 }] });
+  const p = C.payroll(j, {}, '2026-11', {});
+  assert.equal(p.gross, 390000);
+  assert.equal(p.inss, C.calcInss(390000));
+});
+
+test('CLT: 13º salário em duas parcelas', () => {
+  const t = C.thirteenth(JOB, 2026, {});
+  assert.equal(t.avos, 12);
+  assert.equal(t.gross, 300000);
+  assert.equal(t.p1, 150000);
+  assert.equal(t.p2, 300000 - 24860 - 0 - 150000);
+  assert.equal(t.p1Date, '2026-11-30');
+  assert.equal(t.p2Date, '2026-12-18'); // 20/12 é domingo → antecipa
+  // admitido no meio do ano: avos proporcionais (≥ 15 dias no mês conta)
+  assert.equal(C.thirteenth(Object.assign({}, JOB, { admission: '2026-03-10' }), 2026, {}).avos, 10); // mar–dez
+  assert.equal(C.thirteenth(Object.assign({}, JOB, { admission: '2026-03-20' }), 2026, {}).avos, 9); // 12 dias em março não conta
+  assert.equal(C.thirteenth(Object.assign({}, JOB, { admission: '2027-01-05' }), 2026, {}).avos, 0);
+});
+
+test('CLT: lista de pagamentos só até o mês atual e 13º só a partir de novembro', () => {
+  const pays = C.cltPayments(JOB, {}, '2026-12-10', {});
+  const keys = pays.map(p => p.key);
+  assert.ok(keys.includes('clt:J:2026-10:adv') && keys.includes('clt:J:2026-12:sal'));
+  assert.ok(!keys.includes('clt:J:2027-01:adv')); // sem projeção de meses futuros
+  assert.ok(keys.includes('clt:J:2026:13a') && keys.includes('clt:J:2026:13b'));
+  assert.equal(pays.find(p => p.key === 'clt:J:2026-11:sal').payDate, '2026-12-07');
+  assert.equal(pays.find(p => p.key === 'clt:J:2026-12:adv').payDate, '2026-12-18');
+  assert.equal(C.cltPayments(JOB, {}, '2026-10-30', {}).some(p => p.kind === '13a'), false);
+  const g = C.cltGroups(pays, { 'clt:J:2026-10:adv': 120000 }, '2026-12-10');
+  assert.equal(g.find(x => x.key === 'clt:J:2026-10:adv').status, 'recebido');
+  assert.equal(g.find(x => x.key === 'clt:J:2026-12:adv').status, 'agendado');
+  assert.equal(g.find(x => x.key === 'clt:J:2026-11:sal').status, 'confirmar');
+});
+
+test('benefícios: data de crédito e pagamentos', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  const b = { id: 'b1', name: 'VA', value: 80000, rule: { type: 'util', n: 1, when: 'same' } };
+  assert.equal(C.benefitDate(b, '2026-12', st), '2026-12-01');
+  assert.equal(C.benefitDate({ rule: { type: 'dia', day: 28, adjust: 'prev', when: 'prev' } }, '2026-12', st), '2026-11-27');
+  const j = Object.assign({}, JOB, { id: 'J', trackFrom: '2026-12', benefits: [b] });
+  const ps = C.cltPayments(j, {}, '2026-12-10', st).filter(p => p.ben);
+  assert.equal(ps.length, 1); assert.equal(ps[0].total, 80000); assert.equal(ps[0].payDate, '2026-12-01');
 });
