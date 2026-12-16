@@ -25,7 +25,7 @@
   const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   const comp = id => S.companies.find(c => c.id === id);
   const todayStr = () => C.today();
-  const ui = { tab: 'home', cal: null, payTab: 'next', cmp: 'month', draft: null, offMode: false, lastCompany: null, hoursMonths: 2, cltId: null, cltYm: null };
+  const ui = { tab: 'home', cal: null, payTab: 'next', cmp: 'month', draft: null, offMode: false, lastCompany: null, hoursMonths: 2, cltId: null, cltYm: null, selMode: false, sel: new Set() };
 
   /* ---------- utilitários de DOM ---------- */
   function h(tag, props, ...kids) {
@@ -553,13 +553,17 @@
       h('div', null, h('div', { class: 'xs b mut' }, 'A RECEBER'), h('div', { class: 'num b', style: 'font-size:22px' }, money(rec)), conf ? h('div', { class: 'xs', style: 'color:var(--warn);font-weight:700' }, `${money(conf)} a confirmar`) : null)),
       benG.length ? h('div', { class: 'row between sm mut', style: 'border-top:1px solid var(--line);padding-top:10px' }, h('span', null, 'Benefícios (fora dos totais)'), h('span', null, `${money(benRecMonth)} recebido · `, h('b', { class: 'num', style: 'color:var(--ink)' }, money(benPend)), ' a receber')) : null));
     const tabs = [['next', 'Próximos'], ['hist', 'Histórico'], ['hours', 'Horas'], ['cmp', 'Comparar']];
-    wrap.append(h('div', { class: 'seg', role: 'tablist' }, tabs.map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(ui.payTab === k), onclick: () => { ui.payTab = k; render(); } }, l))));
+    wrap.append(h('div', { class: 'seg', role: 'tablist' }, tabs.map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(ui.payTab === k), onclick: () => { ui.payTab = k; ui.selMode = false; ui.sel.clear(); render(); } }, l))));
     if (ui.payTab === 'next') {
       const list = gs.filter(g => g.status !== 'recebido').sort((a, b) => (a.status === 'confirmar' ? 0 : 1) - (b.status === 'confirmar' ? 0 : 1) || (a.payDate < b.payDate ? -1 : 1));
+      wrap.append(selBar(list));
       wrap.append(list.length ? h('div', { class: 'stack' }, list.map(g => payCard(g))) : h('div', { class: 'card empty' }, h('b', null, 'Nada a receber'), 'Quando você lançar um dia, o pagamento aparece aqui.'));
+      wrap.append(selTotal(list));
     } else if (ui.payTab === 'hist') {
       const list = gs.filter(g => g.status === 'recebido').sort((a, b) => a.payDate < b.payDate ? 1 : -1);
+      wrap.append(selBar(list));
       wrap.append(list.length ? h('div', { class: 'stack' }, list.map(g => payCard(g))) : h('div', { class: 'card empty' }, h('b', null, 'Sem histórico ainda'), 'Pagamentos confirmados ficam guardados aqui.'));
+      wrap.append(selTotal(list));
     } else if (ui.payTab === 'hours') wrap.append(hoursView());
     else wrap.append(compareView());
     return wrap;
@@ -592,17 +596,37 @@
     if (months.length > shown.length) box.append(h('button', { class: 'btn block', onclick: () => { ui.hoursMonths += 2; render(); } }, 'Ver meses anteriores'));
     return box;
   }
+  /* Somar pagamentos escolhidos: botão "Somar" liga o modo de seleção; a barra fixa mostra a soma */
+  function selBar(list) {
+    if (!list.length) return null;
+    if (!ui.selMode) return h('div', { class: 'row between' }, h('span', { class: 'sm mut' }, 'Quer somar só alguns?'), h('button', { class: 'btn sm', onclick: () => { ui.selMode = true; ui.sel.clear(); render(); } }, icon('check'), 'Somar'));
+    const all = list.every(g => ui.sel.has(g.key));
+    return h('div', { class: 'row between' }, h('span', { class: 'sm mut' }, 'Toque nos pagamentos para somar'),
+      h('div', { class: 'row', style: 'gap:8px' },
+        h('button', { class: 'btn sm', onclick: () => { if (all) ui.sel.clear(); else list.forEach(g => ui.sel.add(g.key)); render(); } }, all ? 'Nenhum' : 'Todos'),
+        h('button', { class: 'btn sm pri', onclick: () => { ui.selMode = false; ui.sel.clear(); render(); } }, 'Pronto')));
+  }
+  function selTotal(list) {
+    if (!ui.selMode) return null;
+    const keys = new Set(list.map(g => g.key)); [...ui.sel].forEach(k => { if (!keys.has(k)) ui.sel.delete(k); });
+    const chosen = list.filter(g => ui.sel.has(g.key)), tot = chosen.reduce((a, g) => a + g.total, 0);
+    return h('div', { class: 'selbar', role: 'status', 'aria-live': 'polite' },
+      h('div', null, h('div', { class: 'xs b', style: 'opacity:.8' }, chosen.length ? `${chosen.length} selecionado${chosen.length > 1 ? 's' : ''}` : 'Nenhum selecionado'), h('div', { class: 'num b', style: 'font-size:22px' }, money(tot))),
+      chosen.length ? h('button', { class: 'btn sm', onclick: () => { ui.sel.clear(); render(); } }, 'Limpar') : null);
+  }
   function payCard(g) {
     const c = anyComp(g.companyId) || { name: '—', color: '#999' };
     const days = g.entries.length;
     const pill = g.status === 'recebido' ? h('span', { class: 'pill ok' }, 'Recebido') : g.status === 'confirmar' ? h('span', { class: 'pill warn' }, g.changed ? 'Valor mudou' : 'A confirmar') : h('span', { class: 'pill' }, 'Agendado');
-    const card = h('div', { class: 'pay' },
+    const picked = ui.selMode && ui.sel.has(g.key);
+    const card = h('div', { class: 'pay' + (picked ? ' picked' : '') },
+      ui.selMode ? h('span', { class: 'chk', 'aria-hidden': 'true' }, picked ? icon('check') : null) : null,
       h('div', { class: 'bar', style: `background:${c.color}` }),
       h('div', { class: 'mid' },
-        h('button', { style: 'text-align:left;width:100%;min-height:44px', onclick: () => (g.clt ? openCltPayDetail(g) : openPayDetail(g.key)) },
+        h('button', { role: ui.selMode ? 'checkbox' : null, 'aria-checked': ui.selMode ? String(picked) : null, style: 'text-align:left;width:100%;min-height:44px', onclick: () => { if (ui.selMode) { if (ui.sel.has(g.key)) ui.sel.delete(g.key); else ui.sel.add(g.key); render(); } else if (g.clt) openCltPayDetail(g); else openPayDetail(g.key); } },
           h('div', { class: 'row between' }, h('b', null, c.name), pill),
           h('div', { class: 'row between', style: 'margin-top:4px' }, h('span', { class: 'sm mut' }, g.clt ? `${g.ben ? 'Benefício · ' : ''}${g.label} · ${fmtDM(g.payDate)}` : `${fmtShort(g.payDate)} · ${days} dia${days > 1 ? 's' : ''}`), h('span', { class: 'amt num' }, money(g.total)))),
-        g.status === 'confirmar' ? h('div', { class: 'go' }, h('button', { class: 'btn ok block', onclick: () => confirmGroup(g) }, icon('check'), g.ben ? 'Foi creditado' : 'Caiu na conta')) : null));
+        g.status === 'confirmar' && !ui.selMode ? h('div', { class: 'go' }, h('button', { class: 'btn ok block', onclick: () => confirmGroup(g) }, icon('check'), g.ben ? 'Foi creditado' : 'Caiu na conta')) : null));
     return card;
   }
   function confirmGroup(g) { S.confirmed[g.key] = g.total; save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado'); render(); }
@@ -1223,7 +1247,7 @@
   }
   function boot() {
     const nav = document.querySelector('nav.tabbar');
-    TABS.forEach(([k, l, ic]) => nav.append(h('button', { 'data-tab': k, type: 'button', onclick: () => { if (ui.tab !== k) { ui.tab = k; closeSheet(true); render(); window.scrollTo(0, 0); } } }, icon(ic), l)));
+    TABS.forEach(([k, l, ic]) => nav.append(h('button', { 'data-tab': k, type: 'button', onclick: () => { if (ui.tab !== k) { ui.tab = k; ui.selMode = false; ui.sel.clear(); closeSheet(true); render(); window.scrollTo(0, 0); } } }, icon(ic), l)));
     render();
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheetEl) render(); });
   }
