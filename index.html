@@ -1224,11 +1224,11 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     const gs = groups();
     const t = todayStr(), tp = C.parse(t), mk = `${tp.y}-${pad(tp.m)}`;
     const cashG = gs.filter(g => !g.ben), benG = gs.filter(g => g.ben);
-    const receivedMonth = cashG.filter(g => g.status === 'recebido' && monthKey(g.payDate) === mk).reduce((s, g) => s + g.total, 0);
+    const receivedMonth = cashG.filter(g => g.status === 'recebido' && monthKey(paidDay(g)) === mk).reduce((s, g) => s + g.total, 0);
     const toReceive = cashG.filter(g => g.status !== 'recebido');
     const rec = toReceive.reduce((s, g) => s + g.total, 0);
     const conf = toReceive.filter(g => g.status === 'confirmar').reduce((s, g) => s + g.total, 0);
-    const benRecMonth = benG.filter(g => g.status === 'recebido' && monthKey(g.payDate) === mk).reduce((s, g) => s + g.total, 0);
+    const benRecMonth = benG.filter(g => g.status === 'recebido' && monthKey(paidDay(g)) === mk).reduce((s, g) => s + g.total, 0);
     const benPend = benG.filter(g => g.status !== 'recebido').reduce((s, g) => s + g.total, 0);
     wrap.append(h('h1', null, 'Pagamentos'));
     wrap.append(h('section', { class: 'card stack' }, h('div', { class: 'grid2' },
@@ -1330,7 +1330,24 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     longPress(card, g.key);
     return card;
   }
-  function confirmGroup(g) { S.confirmed[g.key] = g.total; save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado'); render(); }
+  /* marca como recebido; se a empresa pagou antes da data prevista, guarda o dia em que caiu */
+  function markPaid(g) {
+    S.confirmed[g.key] = g.total;
+    S.paidOn = S.paidOn || {};
+    if (g.payDate > todayStr()) S.paidOn[g.key] = todayStr(); else delete S.paidOn[g.key];
+  }
+  function unmarkPaid(g) { delete S.confirmed[g.key]; if (S.paidOn) delete S.paidOn[g.key]; }
+  const paidDay = g => (S.paidOn && S.paidOn[g.key]) || g.payDate;
+  function payActions(g) {
+    if (g.status === 'recebido') return h('div', { class: 'stack' },
+      S.paidOn && S.paidOn[g.key] ? h('div', { class: 'sm mut' }, `Recebido antes da data, em ${fmtLong(S.paidOn[g.key])}.`) : null,
+      h('button', { class: 'btn block', onclick: () => { unmarkPaid(g); save(); toast('Confirmação desfeita'); closeSheet(); } }, 'Desfazer confirmação'));
+    const early = g.status === 'agendado';
+    return h('div', { class: 'stack' },
+      early ? h('div', { class: 'xs mut' }, 'A empresa pagou antes da data? Marque como recebido: o pagamento sai de "A receber" e vai para o histórico.') : null,
+      h('button', { class: 'btn ok block', onclick: () => { markPaid(g); save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado'); closeSheet(); } }, icon('check'), g.ben ? 'Foi creditado' : (early ? 'Já recebi (antes da data)' : 'Caiu na conta')));
+  }
+  function confirmGroup(g) { markPaid(g); save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado'); render(); }
 
   function openPayDetail(key) {
     const g = groups().find(x => x.key === key); if (!g) { closeSheet(); return; }
@@ -1346,10 +1363,9 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     const body = h('div', { class: 'stack' },
       h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${c.color}` }), h('b', null, c.name)), h('span', { class: 'pill ' + (g.status === 'recebido' ? 'ok' : g.status === 'confirmar' ? 'warn' : '') }, g.status === 'recebido' ? 'Recebido' : g.status === 'confirmar' ? 'A confirmar' : 'Agendado')),
       h('div', { class: 'sm mut' }, `Pagamento em ${fmtLong(g.payDate)}`),
+      payActions(g),
       h('div', { class: 'card' }, h('table', { class: 'comp' }, h('tbody', null, rows))),
-      h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:6px' }, 'Dias deste pagamento'), g.entries.map(e => h('button', { class: 'item', onclick: () => openEntry(e, e.date) }, h('span', { class: 'grow' }, h('b', null, fmtShort(e.date)), (timeLabel(e) || e.note) ? h('span', { class: 'sm mut' }, [timeLabel(e) ? `${timeLabel(e)} · ${C.fmtHours(entryMins(e))}` : '', e.note].filter(Boolean).join(' · ')) : null), h('b', { class: 'num' }, money(entryTotal(e))), icon('pen')))),
-      g.status === 'recebido' ? h('button', { class: 'btn block', onclick: () => { delete S.confirmed[g.key]; save(); toast('Confirmação desfeita'); closeSheet(); } }, 'Desfazer confirmação')
-        : g.status === 'confirmar' ? h('button', { class: 'btn ok block', onclick: () => { S.confirmed[g.key] = g.total; save(); toast('Pagamento confirmado'); closeSheet(); } }, icon('check'), 'Caiu na conta') : null);
+      h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:6px' }, 'Dias deste pagamento'), g.entries.map(e => h('button', { class: 'item', onclick: () => openEntry(e, e.date) }, h('span', { class: 'grow' }, h('b', null, fmtShort(e.date)), (timeLabel(e) || e.note) ? h('span', { class: 'sm mut' }, [timeLabel(e) ? `${timeLabel(e)} · ${C.fmtHours(entryMins(e))}` : '', e.note].filter(Boolean).join(' · ')) : null), h('b', { class: 'num' }, money(entryTotal(e))), icon('pen')))));
     openSheet('Detalhe do pagamento', body);
   }
 
@@ -1828,8 +1844,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
       body.append(h('div', { class: 'card' }, holeriteTable(p)));
       body.append(h('button', { class: 'btn block', onclick: () => { ui.cltId = j.id; ui.cltYm = g.ym; ui.tab = 'clt'; closeSheet(true); render(); window.scrollTo(0, 0); } }, 'Abrir mês na aba CLT'));
     } else openCltThirteenthInline(body, j, g.year);
-    if (g.status === 'recebido') body.append(h('button', { class: 'btn block', onclick: () => { delete S.confirmed[g.key]; save(); toast('Confirmação desfeita'); closeSheet(); } }, 'Desfazer confirmação'));
-    else if (g.status === 'confirmar') body.append(h('button', { class: 'btn ok block', onclick: () => { S.confirmed[g.key] = g.total; save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado'); closeSheet(); } }, icon('check'), g.ben ? 'Foi creditado' : 'Caiu na conta'));
+    body.append(payActions(g));
     openSheet(g.ben ? 'Detalhe do benefício' : 'Detalhe do pagamento', body);
   }
   function openCltThirteenthInline(body, j, year) {
