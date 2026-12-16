@@ -244,7 +244,10 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 .pay .chk svg{width:16px;height:16px}
 .selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));width:min(406px,calc(100% - 24px));display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-radius:20px;background:linear-gradient(135deg,var(--pri),#7a6cf5);color:#fff;z-index:25;box-shadow:0 14px 34px -12px rgba(40,30,160,.6)}
 .selbar .btn{background:rgba(255,255,255,.18);color:#fff;border-color:transparent}
-.view:has(.selbar){padding-bottom:84px}
+
+.pay{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.selbar{bottom:auto;top:max(10px,env(safe-area-inset-top));padding:8px 10px 8px 16px;border-radius:22px}
+.selbar .grow{min-width:0}
 
 </style>
 </head>
@@ -1236,14 +1239,14 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     wrap.append(h('div', { class: 'seg', role: 'tablist' }, tabs.map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(ui.payTab === k), onclick: () => { ui.payTab = k; ui.selMode = false; ui.sel.clear(); render(); } }, l))));
     if (ui.payTab === 'next') {
       const list = gs.filter(g => g.status !== 'recebido').sort((a, b) => (a.status === 'confirmar' ? 0 : 1) - (b.status === 'confirmar' ? 0 : 1) || (a.payDate < b.payDate ? -1 : 1));
-      wrap.append(selBar(list));
+      { const sb = selBar(list); if (sb) wrap.append(sb); }
       wrap.append(list.length ? h('div', { class: 'stack' }, list.map(g => payCard(g))) : h('div', { class: 'card empty' }, h('b', null, 'Nada a receber'), 'Quando você lançar um dia, o pagamento aparece aqui.'));
-      wrap.append(selTotal(list));
+      { const st = selTotal(list); if (st) wrap.append(st); }
     } else if (ui.payTab === 'hist') {
       const list = gs.filter(g => g.status === 'recebido').sort((a, b) => a.payDate < b.payDate ? 1 : -1);
-      wrap.append(selBar(list));
+      { const sb = selBar(list); if (sb) wrap.append(sb); }
       wrap.append(list.length ? h('div', { class: 'stack' }, list.map(g => payCard(g))) : h('div', { class: 'card empty' }, h('b', null, 'Sem histórico ainda'), 'Pagamentos confirmados ficam guardados aqui.'));
-      wrap.append(selTotal(list));
+      { const st = selTotal(list); if (st) wrap.append(st); }
     } else if (ui.payTab === 'hours') wrap.append(hoursView());
     else wrap.append(compareView());
     return wrap;
@@ -1278,21 +1281,38 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
   }
   /* Somar pagamentos escolhidos: botão "Somar" liga o modo de seleção; a barra fixa mostra a soma */
   function selBar(list) {
-    if (!list.length) return null;
-    if (!ui.selMode) return h('div', { class: 'row between' }, h('span', { class: 'sm mut' }, 'Quer somar só alguns?'), h('button', { class: 'btn sm', onclick: () => { ui.selMode = true; ui.sel.clear(); render(); } }, icon('check'), 'Somar'));
-    const all = list.every(g => ui.sel.has(g.key));
-    return h('div', { class: 'row between' }, h('span', { class: 'sm mut' }, 'Toque nos pagamentos para somar'),
-      h('div', { class: 'row', style: 'gap:8px' },
-        h('button', { class: 'btn sm', onclick: () => { if (all) ui.sel.clear(); else list.forEach(g => ui.sel.add(g.key)); render(); } }, all ? 'Nenhum' : 'Todos'),
-        h('button', { class: 'btn sm pri', onclick: () => { ui.selMode = false; ui.sel.clear(); render(); } }, 'Pronto')));
+    if (!list.length || ui.selMode) return null;
+    return h('div', { class: 'xs mut', style: 'padding:0 4px' }, 'Dica: segure um pagamento para somar vários.');
+  }
+  function exitSel() { ui.selMode = false; ui.sel.clear(); render(); }
+  function togglePick(key) { if (ui.sel.has(key)) ui.sel.delete(key); else ui.sel.add(key); if (!ui.sel.size) ui.selMode = false; render(); }
+  /* toque longo em um cartão liga a seleção e já marca esse cartão */
+  function longPress(el, key) {
+    let t = null, x0 = 0, y0 = 0;
+    const stop = () => { clearTimeout(t); t = null; };
+    el.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      x0 = e.clientX; y0 = e.clientY; stop();
+      t = setTimeout(() => {
+        t = null; ui.justLong = Date.now();
+        if (navigator.vibrate) try { navigator.vibrate(18); } catch (_) { /* ok */ }
+        if (!ui.selMode) { ui.selMode = true; ui.sel.clear(); ui.sel.add(key); } else togglePick(key);
+        render();
+      }, 450);
+    });
+    el.addEventListener('pointermove', e => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => el.addEventListener(n, stop));
+    el.addEventListener('contextmenu', e => e.preventDefault());
   }
   function selTotal(list) {
     if (!ui.selMode) return null;
     const keys = new Set(list.map(g => g.key)); [...ui.sel].forEach(k => { if (!keys.has(k)) ui.sel.delete(k); });
     const chosen = list.filter(g => ui.sel.has(g.key)), tot = chosen.reduce((a, g) => a + g.total, 0);
+    const all = list.every(g => ui.sel.has(g.key));
     return h('div', { class: 'selbar', role: 'status', 'aria-live': 'polite' },
-      h('div', null, h('div', { class: 'xs b', style: 'opacity:.8' }, chosen.length ? `${chosen.length} selecionado${chosen.length > 1 ? 's' : ''}` : 'Nenhum selecionado'), h('div', { class: 'num b', style: 'font-size:22px' }, money(tot))),
-      chosen.length ? h('button', { class: 'btn sm', onclick: () => { ui.sel.clear(); render(); } }, 'Limpar') : null);
+      h('div', { class: 'grow' }, h('div', { class: 'xs b', style: 'opacity:.85' }, `${chosen.length} selecionado${chosen.length === 1 ? '' : 's'}`), h('div', { class: 'num b', style: 'font-size:20px;line-height:1.1' }, money(tot))),
+      h('button', { class: 'btn sm', onclick: () => { if (all) ui.sel.clear(); else list.forEach(g => ui.sel.add(g.key)); if (!ui.sel.size) ui.selMode = false; render(); } }, all ? 'Nenhum' : 'Todos'),
+      h('button', { class: 'btn sm', 'aria-label': 'Sair da seleção', style: 'min-width:44px;padding:0', onclick: exitSel }, '✕'));
   }
   function payCard(g) {
     const c = anyComp(g.companyId) || { name: '—', color: '#999' };
@@ -1303,10 +1323,11 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
       ui.selMode ? h('span', { class: 'chk', 'aria-hidden': 'true' }, picked ? icon('check') : null) : null,
       h('div', { class: 'bar', style: `background:${c.color}` }),
       h('div', { class: 'mid' },
-        h('button', { role: ui.selMode ? 'checkbox' : null, 'aria-checked': ui.selMode ? String(picked) : null, style: 'text-align:left;width:100%;min-height:44px', onclick: () => { if (ui.selMode) { if (ui.sel.has(g.key)) ui.sel.delete(g.key); else ui.sel.add(g.key); render(); } else if (g.clt) openCltPayDetail(g); else openPayDetail(g.key); } },
+        h('button', { role: ui.selMode ? 'checkbox' : null, 'aria-checked': ui.selMode ? String(picked) : null, style: 'text-align:left;width:100%;min-height:44px', onclick: () => { if (Date.now() - (ui.justLong || 0) < 350) return; if (ui.selMode) togglePick(g.key); else if (g.clt) openCltPayDetail(g); else openPayDetail(g.key); } },
           h('div', { class: 'row between' }, h('b', null, c.name), pill),
           h('div', { class: 'row between', style: 'margin-top:4px' }, h('span', { class: 'sm mut' }, g.clt ? `${g.ben ? 'Benefício · ' : ''}${g.label} · ${fmtDM(g.payDate)}` : `${fmtShort(g.payDate)} · ${days} dia${days > 1 ? 's' : ''}`), h('span', { class: 'amt num' }, money(g.total)))),
         g.status === 'confirmar' && !ui.selMode ? h('div', { class: 'go' }, h('button', { class: 'btn ok block', onclick: () => confirmGroup(g) }, icon('check'), g.ben ? 'Foi creditado' : 'Caiu na conta')) : null));
+    longPress(card, g.key);
     return card;
   }
   function confirmGroup(g) { S.confirmed[g.key] = g.total; save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado'); render(); }
