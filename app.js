@@ -726,7 +726,7 @@
     const wd = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
     switch (p.type) {
       case 'eod': return 'paga no dia';
-      case 'weekly': return `semanal · ${wd[p.weekday == null ? 5 : p.weekday]}`;
+      case 'weekly': return `semanal · ${wd[p.weekday == null ? 5 : p.weekday]}${p.when === 'same' ? ' (mesma semana)' : ''}`;
       case 'biweekly': return `quinzenal · ${p.days == null ? 5 : p.days} d após`;
       case 'monthly': return `mensal · dia ${p.day || 5}`;
       case 'after': return `${p.days || 0} d após ${{ day: 'o dia', week: 'a semana', fortnight: 'a quinzena', month: 'o mês' }[p.period || 'day']}`;
@@ -738,7 +738,7 @@
 
   function openCompany(existing) {
     const c = existing ? JSON.parse(JSON.stringify(existing)) : { id: uid(), name: '', color: COLORS[S.companies.length % COLORS.length], rates: { wk: 0, sat: 0, sun: 0, hol: null }, extras: [], pay: { type: 'eod', weekday: 5, days: 5, day: 5, period: 'day' }, goal: 0 };
-    c.pay = Object.assign({ weekday: 5, days: 5, day: 5, period: 'day' }, c.pay);
+    c.pay = Object.assign({ weekday: 5, days: 5, day: 5, period: 'day', when: 'next' }, c.pay);
     c.sched = Object.assign({ start: '', end: '', brk: 0 }, c.sched);
     const body = h('div', { class: 'stack' });
     function build() {
@@ -789,7 +789,9 @@
       if (pay.type === 'weekly') {
         const w = h('select', null, ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'].map((n, i) => h('option', { value: i, selected: pay.weekday === i }, n)));
         w.addEventListener('change', () => { pay.weekday = +w.value; prev(); });
-        sub.append(field('Pago toda semana, na…', w), h('div', { class: 'xs mut' }, 'A semana vai de segunda a domingo; o pagamento cai no dia escolhido da semana seguinte.'));
+        const wh = h('select', { 'aria-label': 'Semana do pagamento' }, [['next', 'Na semana seguinte'], ['same', 'Na mesma semana']].map(([k, l]) => h('option', { value: k, selected: pay.when === k }, l)));
+        wh.addEventListener('change', () => { pay.when = wh.value; prev(); });
+        sub.append(field('Pago toda semana, na…', w), field('Em qual semana cai?', wh), h('div', { class: 'xs mut' }, 'A semana vai de segunda a domingo. Ex.: trabalha de segunda a sexta e recebe no sábado da mesma semana → escolha sábado + "Na mesma semana". Se o dia já tiver passado (ex.: trabalhou no domingo), cai na semana seguinte.'));
       }
       if (pay.type === 'biweekly') sub.append(num('days', 'Dias após o fim da quinzena (dia 15 / último dia)', 0, 45));
       if (pay.type === 'monthly') sub.append(num('day', 'Dia do mês seguinte', 1, 31));
@@ -849,8 +851,17 @@
       if (c.rates.wk) { if (!c.rates.sat) c.rates.sat = c.rates.wk; if (!c.rates.sun) c.rates.sun = c.rates.wk; }
       c.extras = c.extras.filter(x => x.name.trim()).map(x => Object.assign(x, { name: x.name.trim() }));
       const i = S.companies.findIndex(x => x.id === c.id);
+      let moved = 0;
+      if (i >= 0 && JSON.stringify(S.companies[i].pay) !== JSON.stringify(c.pay)) {
+        // regra de pagamento mudou: acerta as datas dos lançamentos que seguem a regra e ainda não foram confirmados
+        S.entries.forEach(e => {
+          if (e.companyId !== c.id || e.payCustom || S.confirmed[`${e.companyId}|${e.payDate}`] != null) return;
+          const nd = C.payDate(c.pay, e.date);
+          if (nd && nd !== e.payDate) { e.payDate = nd; moved++; }
+        });
+      }
       if (i >= 0) S.companies[i] = c; else S.companies.push(c);
-      ui.draft = null; save(); toast('Empresa salva'); closeSheet();
+      ui.draft = null; save(); toast(moved ? `Empresa salva · ${moved} pagamento${moved > 1 ? 's' : ''} com data atualizada` : 'Empresa salva'); closeSheet();
     }
     build();
     openSheet(existing ? 'Editar empresa' : 'Nova empresa', body);

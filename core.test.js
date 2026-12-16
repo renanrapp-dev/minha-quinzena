@@ -298,3 +298,13 @@ test('benefícios: data de crédito e pagamentos', () => {
   const ps = C.cltPayments(j, {}, '2026-12-10', st).filter(p => p.ben);
   assert.equal(ps.length, 1); assert.equal(ps[0].total, 80000); assert.equal(ps[0].payDate, '2026-12-01');
 });
+
+test('semanal na mesma semana (seg a sex, paga sábado)', () => {
+  const P = { type: 'weekly', weekday: 6, when: 'same' };
+  assert.equal(C.payDate(P, '2026-12-14'), '2026-12-19'); // segunda -> sábado da mesma semana
+  assert.equal(C.payDate(P, '2026-12-18'), '2026-12-19'); // sexta
+  assert.equal(C.payDate(P, '2026-12-19'), '2026-12-19'); // o próprio sábado
+  assert.equal(C.payDate(P, '2026-12-20'), '2026-12-26'); // domingo: sábado já passou, vai para o seguinte
+  assert.equal(C.payDate({ type: 'weekly', weekday: 6 }, '2026-12-14'), '2026-12-26'); // sem a opção, continua semana seguinte
+  assert.equal(C.payDate({ type: 'weekly', weekday: 1, when: 'same' }, '2026-12-16'), '2026-12-21'); // segunda já passou
+});

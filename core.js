@@ -128,6 +128,11 @@
       case 'eod': return s;
       case 'weekly': {
         const w = pay.weekday == null ? 5 : pay.weekday;
+        if (pay.when === 'same') { // mesma semana (segunda a domingo): se o dia já passou, vai para a semana seguinte
+          const mon = addDays(weekEnd(s), -6);
+          const c = addDays(mon, (w + 6) % 7);
+          return c < s ? addDays(c, 7) : c;
+        }
         let d = addDays(weekEnd(s), 1);
         while (dow(d) !== w) d = addDays(d, 1);
         return d;
