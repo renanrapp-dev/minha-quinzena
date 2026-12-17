@@ -636,18 +636,30 @@
       h('button', { class: 'btn sm', onclick: () => { if (all) ui.sel.clear(); else list.forEach(g => ui.sel.add(g.key)); if (!ui.sel.size) ui.selMode = false; render(); } }, all ? 'Nenhum' : 'Todos'),
       h('button', { class: 'btn sm', 'aria-label': 'Sair da seleção', style: 'min-width:44px;padding:0', onclick: exitSel }, '✕'));
   }
+  /* texto curto de quanto falta para a data do pagamento */
+  function whenLabel(g) {
+    if (g.status === 'recebido') return { t: 'Recebido', k: 'ok' };
+    const a = C.parse(todayStr()), b = C.parse(g.payDate);
+    const n = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 864e5);
+    if (g.status === 'confirmar') return { t: g.changed ? 'Valor mudou' : (n === 0 ? 'Hoje · confirme' : 'Confirmar'), k: 'warn' };
+    return { t: n === 1 ? 'Amanhã' : `Em ${n} dias`, k: '' };
+  }
+  const initials = nm => nm.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   function payCard(g) {
     const c = anyComp(g.companyId) || { name: '—', color: '#999' };
-    const days = g.entries.length;
-    const pill = g.status === 'recebido' ? h('span', { class: 'pill ok' }, 'Recebido') : g.status === 'confirmar' ? h('span', { class: 'pill warn' }, g.changed ? 'Valor mudou' : 'A confirmar') : h('span', { class: 'pill' }, 'Agendado');
+    const days = g.entries.length, w = whenLabel(g);
     const picked = ui.selMode && ui.sel.has(g.key);
-    const card = h('div', { class: 'pay' + (picked ? ' picked' : '') },
+    const card = h('div', { class: 'pay pay2' + (picked ? ' picked' : '') + (g.status === 'recebido' ? ' done' : ''), style: `--c:${c.color}` },
       ui.selMode ? h('span', { class: 'chk', 'aria-hidden': 'true' }, picked ? icon('check') : null) : null,
-      h('div', { class: 'bar', style: `background:${c.color}` }),
       h('div', { class: 'mid' },
-        h('button', { role: ui.selMode ? 'checkbox' : null, 'aria-checked': ui.selMode ? String(picked) : null, style: 'text-align:left;width:100%;min-height:44px', onclick: () => { if (Date.now() - (ui.justLong || 0) < 350) return; if (ui.selMode) togglePick(g.key); else if (g.clt) openCltPayDetail(g); else openPayDetail(g.key); } },
-          h('div', { class: 'row between' }, h('b', null, c.name), pill),
-          h('div', { class: 'row between', style: 'margin-top:4px' }, h('span', { class: 'sm mut' }, g.clt ? `${g.ben ? 'Benefício · ' : ''}${g.label} · ${fmtDM(g.payDate)}` : `${fmtShort(g.payDate)} · ${days} dia${days > 1 ? 's' : ''}`), h('span', { class: 'amt num' }, money(g.total)))),
+        h('button', { role: ui.selMode ? 'checkbox' : null, 'aria-checked': ui.selMode ? String(picked) : null, class: 'pbtn', onclick: () => { if (Date.now() - (ui.justLong || 0) < 350) return; if (ui.selMode) togglePick(g.key); else if (g.clt) openCltPayDetail(g); else openPayDetail(g.key); } },
+          h('span', { class: 'mono', 'aria-hidden': 'true' }, g.ben ? '★' : initials(c.name)),
+          h('span', { class: 'pinfo' },
+            h('b', { class: 'pname' }, c.name),
+            h('span', { class: 'sm mut' }, g.clt ? `${g.ben ? 'Benefício · ' : ''}${g.label} · ${fmtDM(g.payDate)}` : `${fmtShort(g.payDate)} · ${days} dia${days > 1 ? 's' : ''}`)),
+          h('span', { class: 'pright' },
+            h('span', { class: 'amt num' }, money(g.total)),
+            h('span', { class: 'wh ' + w.k }, h('i'), w.t))),
         g.status === 'confirmar' && !ui.selMode ? h('div', { class: 'go' }, h('button', { class: 'btn ok block', onclick: () => confirmGroup(g) }, icon('check'), g.ben ? 'Foi creditado' : 'Caiu na conta')) : null));
     longPress(card, g.key);
     return card;
