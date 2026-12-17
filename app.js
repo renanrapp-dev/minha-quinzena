@@ -303,7 +303,8 @@
       }
       // total
       heroTotal = h('div', { class: 'big num' }); heroCap = h('div', { class: 'cap' });
-      root.append(h('div', { class: 'hero' }, h('div', { class: 'cap' }, 'Total do dia'), heroTotal, heroCap));
+      if (root.parentElement) root.parentElement.style.setProperty('--c', c.color);
+      root.append(h('div', { class: 'hero', style: `background:linear-gradient(135deg,color-mix(in srgb,${c.color} 78%,#0b1020),color-mix(in srgb,${c.color} 38%,#0b1020))` }, h('div', { class: 'cap' }, 'Total do dia'), heroTotal, heroCap));
       // mais opções
       const det = h('details', { class: 'more' });
       det.open = !!d.open;
@@ -355,7 +356,10 @@
   function viewHome() {
     const wrap = h('div', { class: 'view' });
     const t = todayStr(), p = C.parse(t);
-    wrap.append(h('h1', null, h('small', null, `${cap(DOWFULL[C.dow(t)])}`), `${p.d} de ${MONTHS[p.m - 1]}`));
+    const mTot = monthEntries(p.y, p.m).reduce((s, e) => s + entryTotal(e), 0) + jobs().reduce((s, j) => s + ((!j.trackFrom || j.trackFrom <= C.ymOf(t)) ? Math.max(0, payrollOf(j, C.ymOf(t)).net) : 0), 0);
+    wrap.append(h('div', { class: 'row between topbar' },
+      h('h1', null, h('small', null, `${cap(DOWFULL[C.dow(t)])}`), `${p.d} de ${MONTHS[p.m - 1]}`),
+      S.companies.length ? h('button', { class: 'mpill', 'aria-label': `Total de ${MONTHS[p.m - 1]}: ${money(mTot)}. Abrir calendário`, onclick: () => { ui.tab = 'cal'; render(); } }, h('span', { class: 'xs b' }, MON3[p.m - 1].toUpperCase()), h('b', { class: 'num' }, money(mTot))) : null));
     if (!S.companies.length) {
       wrap.append(h('div', { class: 'card empty' }, h('b', null, 'Cadastre sua primeira empresa'), 'Defina o nome, a cor e o valor da diária para começar a lançar.',
         h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn pri', onclick: () => { ui.tab = 'biz'; render(); setTimeout(() => openCompany(null), 50); } }, icon('plus'), 'Adicionar empresa'))));
@@ -365,7 +369,7 @@
       ui.draft = newDraft(comp(ui.lastCompany) ? ui.lastCompany : S.companies[0].id, t);
     } else if (!ui.draft.dateTouched && ui.draft.date !== t) { ui.draft.date = t; recalc(ui.draft); }
     const off = () => !!S.offs[ui.draft.date];
-    const card = h('section', { class: 'card' });
+    const card = h('section', { class: 'card tinted', style: `--c:${(comp(ui.draft.companyId) || {}).color || 'var(--pri)'}` });
     const form = entryForm(ui.draft, {
       saveLabel: 'Salvar',
       offLabel: () => off() ? 'Desmarcar folga' : 'Folga',
@@ -396,7 +400,7 @@
       const g = agendado[0], c = anyComp(g.companyId);
       nxt = h('button', { class: 'next', onclick: () => { ui.tab = 'pay'; ui.payTab = 'next'; render(); } },
         h('div', null, h('div', { class: 'xs b mut' }, 'PRÓXIMO PAGAMENTO'), h('div', { class: 'v num' }, money(g.total)), h('div', { class: 'sm mut' }, `${fmtShort(g.payDate)} · ${g.clt ? g.label : (c ? c.name : '')}`)),
-        h('span', { class: 'dot', style: `background:${c ? c.color : '#999'}` }));
+        h('span', { class: 'pright' }, h('span', { class: 'mono sm', style: `--c:${c ? c.color : '#999'}` }, g.clt ? '★' : initials(c ? c.name : '?')), h('span', { class: 'wh' }, h('i'), whenLabel(g).t)));
     } else {
       nxt = h('div', { class: 'next' }, h('div', null, h('div', { class: 'xs b mut' }, 'PRÓXIMO PAGAMENTO'), h('div', { class: 'sm mut', style: 'margin-top:4px' }, 'Nada pendente. Lance um dia para ver aqui.')));
     }
@@ -424,7 +428,7 @@
     per.forEach(x => { const len = (x.total / denom) * CIRC; svg.append(mk(x.c.color, Math.max(len - 2, 1), acc)); acc += len; });
     const ctr = h('div', { class: 'ctr' }, h('b', { class: 'num' }, money(total)), h('span', null, goal ? `${Math.round(total / goal * 100)}% da meta` : MONTHS[p.m - 1]));
     const legend = h('div', { class: 'legend' },
-      per.length ? per.map(x => h('div', null, h('i', { style: `background:${x.c.color}` }), h('span', { class: 'n' }, x.c.name), h('b', { class: 'num' }, money(x.total)))) : h('div', { class: 'mut' }, 'Sem lançamentos neste mês'),
+      per.length ? per.map(x => h('div', { class: 'lg' }, h('div', { class: 'lgt' }, h('i', { style: `background:${x.c.color}` }), h('span', { class: 'n' }, x.c.name)), h('div', { class: 'lgv' }, h('span', { class: 'lgb' }, h('span', { style: `width:${Math.max(4, Math.round(x.total / (total || 1) * 100))}%;background:${x.c.color}` })), h('b', { class: 'num' }, money(x.total))))) : h('div', { class: 'mut' }, 'Sem lançamentos neste mês'),
       goal ? h('div', { class: 'mut xs' }, `Meta: ${money(goal)}`) : null);
     card.append(h('div', { class: 'donutwrap' }, h('div', { class: 'donut' }, svg, ctr), legend));
     return card;
