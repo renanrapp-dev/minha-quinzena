@@ -9,7 +9,7 @@
   const DOWFULL = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
   const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const MON3 = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-  const COLORS = ['#5548e6', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#14b8a6', '#64748b', '#84cc16', '#d946ef', '#92400e'];
+  const COLORS = ['#5548e6', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#14b8a6', '#64748b', '#84cc16', '#d946ef', '#92400e', '#eab308', '#2563eb'];
   const DT_LABEL = { wk: 'Dia de semana', sat: 'Sábado', sun: 'Domingo', hol: 'Feriado' };
   const KIND_LABEL = { fixed: 'Valor fixo', unit: 'Por unidade', discount: 'Desconto' };
 
