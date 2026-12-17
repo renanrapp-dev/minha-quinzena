@@ -230,3 +230,5 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 .pay{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .selbar{bottom:auto;top:max(10px,env(safe-area-inset-top));padding:8px 10px 8px 16px;border-radius:22px}
 .selbar .grow{min-width:0}
+
+.day.ring{border:2.5px solid transparent;padding:2.5px 0 1px}
