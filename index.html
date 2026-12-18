@@ -256,7 +256,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 .pay2.done{opacity:.8}
 .pay2:has(.chk){display:flex;gap:10px;align-items:center}
 .pay2 .pbtn{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;text-align:left}
-.pay2 .mono{flex:none;width:44px;height:44px;border-radius:15px;display:grid;place-items:center;font-weight:800;font-size:16px;letter-spacing:.02em;color:#fff;background:linear-gradient(145deg,var(--c),color-mix(in srgb,var(--c) 62%,#000));box-shadow:0 6px 14px -6px var(--c)}
+.mono{flex:none;width:44px;height:44px;border-radius:15px;display:grid;place-items:center;font-weight:800;font-size:16px;letter-spacing:.02em;color:#fff;background:linear-gradient(145deg,var(--c),color-mix(in srgb,var(--c) 62%,#000));box-shadow:0 6px 14px -6px var(--c)}
 .pay2 .pinfo{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .pay2 .pname{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pay2 .pright{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none}
@@ -274,7 +274,8 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 .card.tinted{position:relative;overflow:hidden;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 13%,var(--card)) 0%,var(--card) 210px)}
 .chip[aria-pressed=true]{background:color-mix(in srgb,var(--c,var(--pri)) 16%,var(--card))}
 .next .pright{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
-.mono.sm{width:34px;height:34px;border-radius:12px;font-size:13px;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(145deg,var(--c),color-mix(in srgb,var(--c) 62%,#000))}
+.mono.sm{width:34px;height:34px;border-radius:12px;font-size:13px}
+.mono.md{width:40px;height:40px;border-radius:14px;font-size:15px}
 .next .wh{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--mut)}
 .next .wh i{width:7px;height:7px;border-radius:50%;background:currentColor}
 .legend .lg{display:block;min-height:0}
@@ -284,6 +285,42 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 .lgb{display:block;flex:1;min-width:24px;height:5px;border-radius:5px;background:var(--line);overflow:hidden}
 .lgb span{display:block;height:100%;border-radius:4px}
 .legend .lgv b{min-width:88px;text-align:right;flex:none}
+
+/* ---- ajustes visuais ---- */
+.mono{display:grid;place-items:center;flex:none;font-weight:800;color:#fff;background:linear-gradient(145deg,var(--c),color-mix(in srgb,var(--c) 62%,#000))}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:18px;border:1px solid color-mix(in srgb,var(--c) 35%,var(--line));background:linear-gradient(100deg,color-mix(in srgb,var(--c) 20%,var(--card)),var(--card) 72%)}
+.bizcard{display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;border:1px solid color-mix(in srgb,var(--c) 35%,var(--line));background:linear-gradient(100deg,color-mix(in srgb,var(--c) 17%,var(--card)),var(--card) 70%);margin-bottom:8px;min-height:64px;width:100%;text-align:left;-webkit-user-select:none;user-select:none}
+.bizcard .pname{font-size:16px;display:block}
+.chips2{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.mini{font-size:11.5px;font-weight:700;color:var(--mut);padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--c) 14%,var(--soft))}
+.mtitle{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.mtitle small{font-size:12px;font-weight:700;color:var(--mut)}
+.day.today{outline:2px solid var(--pri);outline-offset:-1px}
+.day.hol::after{width:8px;height:8px;top:4px;right:4px;box-shadow:0 0 0 3px color-mix(in srgb,var(--bad) 25%,transparent)}
+.keep{margin-top:12px}
+.kbar{display:block;height:7px;border-radius:7px;background:rgba(255,255,255,.22);overflow:hidden}
+.kbar span{display:block;height:100%;border-radius:7px;background:#fff}
+.kt{display:block;margin-top:6px;font-size:12px;font-weight:700;opacity:.9}
+nav.tabbar button svg{transition:transform .25s cubic-bezier(.3,1.6,.5,1),filter .2s}
+nav.tabbar button[aria-current=page] svg{transform:translateY(-2px) scale(1.12);filter:drop-shadow(0 3px 6px color-mix(in srgb,var(--pri) 55%,transparent))}
+.empty .art{width:84px;height:84px;margin:0 auto 14px;border-radius:30px;display:grid;place-items:center;color:var(--pri);background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--pri) 24%,var(--card)),color-mix(in srgb,var(--pri) 8%,var(--card)));box-shadow:0 14px 26px -16px var(--pri);position:relative}
+.empty .art::before,.empty .art::after{content:"";position:absolute;border-radius:50%;background:var(--pri);opacity:.35}
+.empty .art::before{width:9px;height:9px;top:-5px;right:8px}
+.empty .art::after{width:6px;height:6px;bottom:2px;left:-8px}
+.empty .art svg{width:38px;height:38px}
+.card.saved{animation:savedpop .55s ease}
+@keyframes savedpop{0%{transform:scale(1)}30%{transform:scale(.985);box-shadow:0 0 0 0 color-mix(in srgb,var(--c,var(--pri)) 45%,transparent)}100%{transform:scale(1);box-shadow:0 0 0 18px transparent}}
+.toast{display:flex;align-items:center;gap:8px;justify-content:center}
+.toast .tk{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ok);color:#fff;flex:none}
+.toast .tk svg{width:14px;height:14px}
+.toast .tk svg path{stroke-dasharray:26;stroke-dashoffset:26;animation:tkdraw .4s .12s ease forwards}
+@keyframes tkdraw{to{stroke-dashoffset:0}}
+html,body{transition:background-color .3s,color .3s}
+@media (prefers-reduced-motion:reduce){.card.saved,nav.tabbar button svg,.toast .tk svg path{animation:none;transition:none}}
+
+.rcol{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none}
+.mini{white-space:nowrap}
+.day.hol::after{width:7px;height:7px;top:3px;right:3px;box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 25%,transparent)}
 
 </style>
 </head>
@@ -774,10 +811,16 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
   };
   const icon = n => h('span', { html: `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`, style: 'display:inline-flex' });
 
+  const initials = nm => (nm || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const mono = (nm, color, cls) => h('span', { class: 'mono ' + (cls || 'sm'), style: `--c:${color || '#999'}`, 'aria-hidden': 'true' }, initials(nm));
+  const dhead = (nm, color, right) => h('div', { class: 'dhead', style: `--c:${color || '#999'}` }, h('div', { class: 'row' }, mono(nm, color, 'md'), h('b', { style: 'font-size:17px' }, nm)), right);
+
   let toastT;
   function toast(msg) {
     document.querySelectorAll('.toast').forEach(t => t.remove());
-    const t = h('div', { class: 'toast', role: 'status' }, msg);
+    const okMsg = /^(Lançado|Atualizado|Pagamento confirmado|Benefício confirmado|Empresa salva|Ordem salva|Confirmação desfeita)/.test(msg);
+    if (okMsg && navigator.vibrate) { try { navigator.vibrate(12); } catch (_) { /* ok */ } }
+    const t = h('div', { class: 'toast', role: 'status' }, okMsg ? h('span', { class: 'tk' }, icon('check')) : null, msg);
     document.body.append(t);
     clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 2600);
   }
@@ -947,7 +990,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     if (i >= 0) S.entries[i] = ent; else S.entries.push(ent);
     delete S.offs[ent.date];
     ui.lastCompany = ent.companyId;
-    save();
+    save(); const tc = document.querySelector('.card.tinted'); if (tc) { tc.classList.remove('saved'); void tc.offsetWidth; tc.classList.add('saved'); }
     toast(`${i >= 0 ? 'Atualizado' : 'Lançado'}: ${money(entryTotal(ent))}`);
     return true;
   }
@@ -1164,7 +1207,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     const card = h('section', { class: 'card stack calcard' });
     card.append(h('div', { class: 'row between calhead' },
       h('button', { class: 'icon-btn', 'aria-label': 'Mês anterior', onclick: () => shift(-1) }, icon('left')),
-      h('button', { class: 'b', style: 'font-size:17px;min-height:44px;padding:0 8px', 'aria-label': 'Ir para hoje', onclick: () => { ui.cal = { y: tp.y, m: tp.m }; render(); } }, `${cap(MONTHS[m - 1])} ${y}`),
+      h('button', { class: 'b', style: 'font-size:17px;min-height:44px;padding:0 8px', 'aria-label': 'Ir para hoje', onclick: () => { ui.cal = { y: tp.y, m: tp.m }; render(); } }, h('span', { class: 'mtitle' }, `${cap(MONTHS[m - 1])} ${y}`, h('small', { class: 'num' }, money(S.entries.filter(e => e.date.startsWith(`${y}-${pad(m)}`)).reduce((s, e) => s + entryTotal(e), 0)))) ),
       h('button', { class: 'icon-btn', 'aria-label': 'Próximo mês', onclick: () => shift(1) }, icon('right'))));
     const grid = h('div', { class: 'cal' }, DOW.map(d => h('div', { class: 'wd' }, d[0].toUpperCase())));
     const first = C.dow(C.iso(y, m, 1));
@@ -1247,7 +1290,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
         const c = comp(e.companyId), g = gs.find(x => x.entries && x.entries.some(y => y.id === e.id));
         const mn = entryMins(e);
         body.append(h('div', { class: 'card stack', style: 'gap:8px' },
-          h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${c ? c.color : '#999'}` }), h('b', null, c ? c.name : '—')), h('b', { class: 'num', style: 'font-size:18px' }, money(entryTotal(e)))),
+          h('div', { class: 'dhead', style: `--c:${c ? c.color : '#999'}` }, h('div', { class: 'row' }, mono(c ? c.name : '—', c ? c.color : '#999', 'md'), h('b', { style: 'font-size:17px' }, c ? c.name : '—')), h('b', { class: 'num', style: 'font-size:19px' }, money(entryTotal(e)))),
           h('div', { class: 'stack', style: 'gap:4px' },
             ln('Diária', e.base || 0),
             (e.lines || []).map(l => { const v = C.lineAmount ? C.lineAmount(l) : 0; const q = l.kind === 'unit' ? ` · ${l.qty || 0} × ${money(l.value || 0)}` : ''; return ln(`${l.name}${q}`, v, l.kind === 'discount'); }),
@@ -1367,7 +1410,6 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     if (g.status === 'confirmar') return { t: g.changed ? 'Valor mudou' : (n === 0 ? 'Hoje · confirme' : 'Confirmar'), k: 'warn' };
     return { t: n === 1 ? 'Amanhã' : `Em ${n} dias`, k: '' };
   }
-  const initials = nm => nm.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   function payCard(g) {
     const c = anyComp(g.companyId) || { name: '—', color: '#999' };
     const days = g.entries.length, w = whenLabel(g);
@@ -1418,7 +1460,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     comp_.discounts.forEach(x => rows.push(h('tr', null, h('td', null, `${x.name}${x.count > 1 ? ` (${x.count}×)` : ''}`), h('td', { class: 'num neg' }, money(x.total)))));
     rows.push(h('tr', { class: 'tot' }, h('td', null, 'Total'), h('td', { class: 'num' }, money(comp_.total))));
     const body = h('div', { class: 'stack' },
-      h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${c.color}` }), h('b', null, c.name)), h('span', { class: 'pill ' + (g.status === 'recebido' ? 'ok' : g.status === 'confirmar' ? 'warn' : '') }, g.status === 'recebido' ? 'Recebido' : g.status === 'confirmar' ? 'A confirmar' : 'Agendado')),
+      dhead(c.name, c.color, h('span', { class: 'pill ' + (g.status === 'recebido' ? 'ok' : g.status === 'confirmar' ? 'warn' : '') }, g.status === 'recebido' ? 'Recebido' : g.status === 'confirmar' ? 'A confirmar' : 'Agendado')),
       h('div', { class: 'sm mut' }, `Pagamento em ${fmtLong(g.payDate)}`),
       payActions(g),
       h('div', { class: 'card' }, h('table', { class: 'comp' }, h('tbody', null, rows))),
@@ -1478,9 +1520,13 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     const list = h('section', { class: 'card' });
     if (!S.companies.length) list.append(h('div', { class: 'empty', style: 'padding:12px' }, h('b', null, 'Nenhuma empresa ainda'), 'Cadastre para começar a lançar.'));
     const rows = h('div', { class: 'sortlist' });
-    S.companies.forEach(c => rows.append(h('button', { class: 'item', 'data-id': c.id, onclick: () => openCompany(c) },
-      h('span', { class: 'dot', style: `background:${c.color}` }),
-      h('span', { class: 'grow' }, h('b', null, c.name), h('span', { class: 'sm mut' }, `Semana ${money(c.rates.wk || 0)} · ${payLabel(c.pay)}${c.sched && c.sched.start && c.sched.end ? ` · ${c.sched.start}–${c.sched.end}` : ''}`)), icon('right'))));
+    S.companies.forEach(c => rows.append(h('button', { class: 'item bizcard', 'data-id': c.id, style: `--c:${c.color}`, onclick: () => openCompany(c) },
+      mono(c.name, c.color, 'md'),
+      h('span', { class: 'grow' }, h('b', { class: 'pname' }, c.name),
+        h('span', { class: 'chips2' },
+          h('span', { class: 'mini' }, `${money(c.rates.wk || 0)} / dia`),
+          h('span', { class: 'mini' }, payShort(c.pay)),
+          c.sched && c.sched.start && c.sched.end ? h('span', { class: 'mini' }, `${c.sched.start}–${c.sched.end}`) : null)), icon('right'))));
     if (S.companies.length) { sortable(rows, reorderCompanies); list.append(rows); if (S.companies.length > 1) list.append(h('div', { class: 'xs mut', style: 'padding:8px 4px 0' }, 'Segure e arraste uma empresa para mudar a ordem.')); }
     list.append(h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => openCompany(null) }, icon('plus'), 'Nova empresa'));
     const goal = S.settings.goal;
@@ -1494,6 +1540,11 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
       twoStep('Limpar tudo', 'Sim, apagar tudo de vez', () => { S = C.blank(); ui.draft = null; ui.cal = null; save(); toast('Tudo apagado'); render(); }));
     wrap.append(list, more, danger);
     return wrap;
+  }
+  function payShort(p) {
+    p = p || { type: 'eod' };
+    if (p.type === 'weekly') { const wd = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']; return `paga ${wd[p.weekday == null ? 5 : p.weekday]}${p.when === 'same' ? ', mesma sem.' : ''}`; }
+    return payLabel(p);
   }
   function payLabel(p) {
     p = p || { type: 'eod' };
@@ -1789,13 +1840,14 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     const all = groups();
     const gAdv = all.find(g => g.key === `clt:${j.id}:${ym}:adv`), gSal = all.find(g => g.key === `clt:${j.id}:${ym}:sal`);
     const payRow = (g, label, date, val) => h('button', { class: 'item', disabled: g ? null : true, onclick: () => g && openCltPayDetail(g) },
-      h('span', { class: 'grow' }, h('b', null, label), h('span', { class: 'sm mut' }, fmtShort(date))), h('b', { class: 'num' }, money(val)), statusPill(g));
+      h('span', { class: 'grow' }, h('b', null, label), h('span', { class: 'sm mut' }, fmtShort(date))), h('span', { class: 'rcol' }, h('b', { class: 'num' }, money(val)), statusPill(g)));
     const card1 = h('section', { class: 'card stack' },
       h('div', { class: 'row between' },
         h('button', { class: 'icon-btn', 'aria-label': 'Mês anterior', onclick: () => { ui.cltYm = C.addMonth(ym, -1); render(); } }, icon('left')),
         h('b', { style: 'font-size:17px' }, ymLabel(ym)),
         h('button', { class: 'icon-btn', 'aria-label': 'Próximo mês', disabled: ym >= cur ? true : null, style: ym >= cur ? 'opacity:.35' : null, onclick: () => { ui.cltYm = C.addMonth(ym, 1); render(); } }, icon('right'))),
-      h('div', { class: 'hero' }, h('div', { class: 'cap' }, p.usedReal ? 'Líquido (informado do holerite)' : 'Líquido estimado do mês'), h('div', { class: 'big num' }, money(p.net)),
+      h('div', { class: 'hero', style: `background:linear-gradient(135deg,color-mix(in srgb,${j.color} 80%,#0b1020),color-mix(in srgb,${j.color} 40%,#0b1020))` }, h('div', { class: 'cap' }, p.usedReal ? 'Líquido (informado do holerite)' : 'Líquido estimado do mês'), h('div', { class: 'big num' }, money(p.net)),
+        p.gross > 0 ? h('div', { class: 'keep' }, h('span', { class: 'kbar' }, h('span', { style: `width:${Math.max(0, Math.min(100, Math.round(p.net / p.gross * 100)))}%` })), h('span', { class: 'kt' }, `Fica com ${Math.max(0, Math.min(100, Math.round(p.net / p.gross * 100)))}% do bruto`)) : null,
         h('div', { class: 'grid2', style: 'margin-top:10px' },
           h('div', null, h('div', { class: 'cap' }, 'Bruto'), h('b', { class: 'num' }, money(p.gross))),
           h('div', null, h('div', { class: 'cap' }, 'Descontos'), h('b', { class: 'num' }, money(p.totalDed))))),
@@ -1832,7 +1884,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
       bs.map(b => {
         const g = all.find(x => x.key === `clt:${j.id}:${ym}:ben:${b.id}`);
         return h('button', { class: 'item', style: 'min-height:52px', disabled: g ? null : true, onclick: () => g && openCltPayDetail(g) },
-          h('span', { class: 'grow' }, h('b', null, b.name), h('span', { class: 'sm mut' }, `Cai ${fmtShort(C.benefitDate(b, ym, S.settings))}`)), h('b', { class: 'num' }, money(b.value)), statusPill(g));
+          h('span', { class: 'grow' }, h('b', null, b.name), h('span', { class: 'sm mut' }, `Cai ${fmtShort(C.benefitDate(b, ym, S.settings))}`)), h('span', { class: 'rcol' }, h('b', { class: 'num' }, money(b.value)), statusPill(g)));
       }));
   }
   function fgtsTotal(j) {
@@ -1891,7 +1943,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
   function openCltPayDetail(g) {
     const j = job(g.jobId); if (!j) { closeSheet(); return; }
     const body = h('div', { class: 'stack' });
-    body.append(h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${j.color}` }), h('b', null, j.name)), statusPill(g)));
+    body.append(dhead(j.name, j.color, statusPill(g)));
     body.append(h('div', null, h('div', { class: 'sm mut' }, g.label), h('div', { class: 'num b', style: 'font-size:28px' }, money(g.total)), h('div', { class: 'sm mut' }, `Pagamento em ${fmtLong(g.payDate)}`)));
     if (g.ben) {
       body.append(h('div', { class: 'card stack' }, h('div', { class: 'sm' }, `${g.benName} de ${ymLabel(g.ym)}, crédito em ${fmtLong(g.payDate)}.`), h('div', { class: 'xs mut' }, 'Benefício não entra no líquido do holerite nem nos totais de recebido e a receber. Para mudar valor ou data, edite o emprego.'),
@@ -2027,6 +2079,8 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
     main.replaceChildren(views[ui.tab]());
     if (ui.tab !== 'cal') ui.offMode = false;
     window.scrollTo(0, keepScroll);
+    const artIcon = { home: 'home', cal: 'cal', pay: 'pay', clt: 'work', biz: 'biz' }[ui.tab];
+    main.querySelectorAll('.empty:not(.hasart)').forEach(el => { el.classList.add('hasart'); el.prepend(h('div', { class: 'art', 'aria-hidden': 'true' }, icon(artIcon))); });
     document.querySelectorAll('nav.tabbar button').forEach(b => b.getAttribute('data-tab') === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   }
   function boot() {

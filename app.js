@@ -55,10 +55,16 @@
   };
   const icon = n => h('span', { html: `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`, style: 'display:inline-flex' });
 
+  const initials = nm => (nm || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const mono = (nm, color, cls) => h('span', { class: 'mono ' + (cls || 'sm'), style: `--c:${color || '#999'}`, 'aria-hidden': 'true' }, initials(nm));
+  const dhead = (nm, color, right) => h('div', { class: 'dhead', style: `--c:${color || '#999'}` }, h('div', { class: 'row' }, mono(nm, color, 'md'), h('b', { style: 'font-size:17px' }, nm)), right);
+
   let toastT;
   function toast(msg) {
     document.querySelectorAll('.toast').forEach(t => t.remove());
-    const t = h('div', { class: 'toast', role: 'status' }, msg);
+    const okMsg = /^(Lançado|Atualizado|Pagamento confirmado|Benefício confirmado|Empresa salva|Ordem salva|Confirmação desfeita)/.test(msg);
+    if (okMsg && navigator.vibrate) { try { navigator.vibrate(12); } catch (_) { /* ok */ } }
+    const t = h('div', { class: 'toast', role: 'status' }, okMsg ? h('span', { class: 'tk' }, icon('check')) : null, msg);
     document.body.append(t);
     clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 2600);
   }
@@ -228,7 +234,7 @@
     if (i >= 0) S.entries[i] = ent; else S.entries.push(ent);
     delete S.offs[ent.date];
     ui.lastCompany = ent.companyId;
-    save();
+    save(); const tc = document.querySelector('.card.tinted'); if (tc) { tc.classList.remove('saved'); void tc.offsetWidth; tc.classList.add('saved'); }
     toast(`${i >= 0 ? 'Atualizado' : 'Lançado'}: ${money(entryTotal(ent))}`);
     return true;
   }
@@ -445,7 +451,7 @@
     const card = h('section', { class: 'card stack calcard' });
     card.append(h('div', { class: 'row between calhead' },
       h('button', { class: 'icon-btn', 'aria-label': 'Mês anterior', onclick: () => shift(-1) }, icon('left')),
-      h('button', { class: 'b', style: 'font-size:17px;min-height:44px;padding:0 8px', 'aria-label': 'Ir para hoje', onclick: () => { ui.cal = { y: tp.y, m: tp.m }; render(); } }, `${cap(MONTHS[m - 1])} ${y}`),
+      h('button', { class: 'b', style: 'font-size:17px;min-height:44px;padding:0 8px', 'aria-label': 'Ir para hoje', onclick: () => { ui.cal = { y: tp.y, m: tp.m }; render(); } }, h('span', { class: 'mtitle' }, `${cap(MONTHS[m - 1])} ${y}`, h('small', { class: 'num' }, money(S.entries.filter(e => e.date.startsWith(`${y}-${pad(m)}`)).reduce((s, e) => s + entryTotal(e), 0)))) ),
       h('button', { class: 'icon-btn', 'aria-label': 'Próximo mês', onclick: () => shift(1) }, icon('right'))));
     const grid = h('div', { class: 'cal' }, DOW.map(d => h('div', { class: 'wd' }, d[0].toUpperCase())));
     const first = C.dow(C.iso(y, m, 1));
@@ -528,7 +534,7 @@
         const c = comp(e.companyId), g = gs.find(x => x.entries && x.entries.some(y => y.id === e.id));
         const mn = entryMins(e);
         body.append(h('div', { class: 'card stack', style: 'gap:8px' },
-          h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${c ? c.color : '#999'}` }), h('b', null, c ? c.name : '—')), h('b', { class: 'num', style: 'font-size:18px' }, money(entryTotal(e)))),
+          h('div', { class: 'dhead', style: `--c:${c ? c.color : '#999'}` }, h('div', { class: 'row' }, mono(c ? c.name : '—', c ? c.color : '#999', 'md'), h('b', { style: 'font-size:17px' }, c ? c.name : '—')), h('b', { class: 'num', style: 'font-size:19px' }, money(entryTotal(e)))),
           h('div', { class: 'stack', style: 'gap:4px' },
             ln('Diária', e.base || 0),
             (e.lines || []).map(l => { const v = C.lineAmount ? C.lineAmount(l) : 0; const q = l.kind === 'unit' ? ` · ${l.qty || 0} × ${money(l.value || 0)}` : ''; return ln(`${l.name}${q}`, v, l.kind === 'discount'); }),
@@ -648,7 +654,6 @@
     if (g.status === 'confirmar') return { t: g.changed ? 'Valor mudou' : (n === 0 ? 'Hoje · confirme' : 'Confirmar'), k: 'warn' };
     return { t: n === 1 ? 'Amanhã' : `Em ${n} dias`, k: '' };
   }
-  const initials = nm => nm.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   function payCard(g) {
     const c = anyComp(g.companyId) || { name: '—', color: '#999' };
     const days = g.entries.length, w = whenLabel(g);
@@ -699,7 +704,7 @@
     comp_.discounts.forEach(x => rows.push(h('tr', null, h('td', null, `${x.name}${x.count > 1 ? ` (${x.count}×)` : ''}`), h('td', { class: 'num neg' }, money(x.total)))));
     rows.push(h('tr', { class: 'tot' }, h('td', null, 'Total'), h('td', { class: 'num' }, money(comp_.total))));
     const body = h('div', { class: 'stack' },
-      h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${c.color}` }), h('b', null, c.name)), h('span', { class: 'pill ' + (g.status === 'recebido' ? 'ok' : g.status === 'confirmar' ? 'warn' : '') }, g.status === 'recebido' ? 'Recebido' : g.status === 'confirmar' ? 'A confirmar' : 'Agendado')),
+      dhead(c.name, c.color, h('span', { class: 'pill ' + (g.status === 'recebido' ? 'ok' : g.status === 'confirmar' ? 'warn' : '') }, g.status === 'recebido' ? 'Recebido' : g.status === 'confirmar' ? 'A confirmar' : 'Agendado')),
       h('div', { class: 'sm mut' }, `Pagamento em ${fmtLong(g.payDate)}`),
       payActions(g),
       h('div', { class: 'card' }, h('table', { class: 'comp' }, h('tbody', null, rows))),
@@ -759,9 +764,13 @@
     const list = h('section', { class: 'card' });
     if (!S.companies.length) list.append(h('div', { class: 'empty', style: 'padding:12px' }, h('b', null, 'Nenhuma empresa ainda'), 'Cadastre para começar a lançar.'));
     const rows = h('div', { class: 'sortlist' });
-    S.companies.forEach(c => rows.append(h('button', { class: 'item', 'data-id': c.id, onclick: () => openCompany(c) },
-      h('span', { class: 'dot', style: `background:${c.color}` }),
-      h('span', { class: 'grow' }, h('b', null, c.name), h('span', { class: 'sm mut' }, `Semana ${money(c.rates.wk || 0)} · ${payLabel(c.pay)}${c.sched && c.sched.start && c.sched.end ? ` · ${c.sched.start}–${c.sched.end}` : ''}`)), icon('right'))));
+    S.companies.forEach(c => rows.append(h('button', { class: 'item bizcard', 'data-id': c.id, style: `--c:${c.color}`, onclick: () => openCompany(c) },
+      mono(c.name, c.color, 'md'),
+      h('span', { class: 'grow' }, h('b', { class: 'pname' }, c.name),
+        h('span', { class: 'chips2' },
+          h('span', { class: 'mini' }, `${money(c.rates.wk || 0)} / dia`),
+          h('span', { class: 'mini' }, payShort(c.pay)),
+          c.sched && c.sched.start && c.sched.end ? h('span', { class: 'mini' }, `${c.sched.start}–${c.sched.end}`) : null)), icon('right'))));
     if (S.companies.length) { sortable(rows, reorderCompanies); list.append(rows); if (S.companies.length > 1) list.append(h('div', { class: 'xs mut', style: 'padding:8px 4px 0' }, 'Segure e arraste uma empresa para mudar a ordem.')); }
     list.append(h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => openCompany(null) }, icon('plus'), 'Nova empresa'));
     const goal = S.settings.goal;
@@ -775,6 +784,11 @@
       twoStep('Limpar tudo', 'Sim, apagar tudo de vez', () => { S = C.blank(); ui.draft = null; ui.cal = null; save(); toast('Tudo apagado'); render(); }));
     wrap.append(list, more, danger);
     return wrap;
+  }
+  function payShort(p) {
+    p = p || { type: 'eod' };
+    if (p.type === 'weekly') { const wd = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']; return `paga ${wd[p.weekday == null ? 5 : p.weekday]}${p.when === 'same' ? ', mesma sem.' : ''}`; }
+    return payLabel(p);
   }
   function payLabel(p) {
     p = p || { type: 'eod' };
@@ -1070,13 +1084,14 @@
     const all = groups();
     const gAdv = all.find(g => g.key === `clt:${j.id}:${ym}:adv`), gSal = all.find(g => g.key === `clt:${j.id}:${ym}:sal`);
     const payRow = (g, label, date, val) => h('button', { class: 'item', disabled: g ? null : true, onclick: () => g && openCltPayDetail(g) },
-      h('span', { class: 'grow' }, h('b', null, label), h('span', { class: 'sm mut' }, fmtShort(date))), h('b', { class: 'num' }, money(val)), statusPill(g));
+      h('span', { class: 'grow' }, h('b', null, label), h('span', { class: 'sm mut' }, fmtShort(date))), h('span', { class: 'rcol' }, h('b', { class: 'num' }, money(val)), statusPill(g)));
     const card1 = h('section', { class: 'card stack' },
       h('div', { class: 'row between' },
         h('button', { class: 'icon-btn', 'aria-label': 'Mês anterior', onclick: () => { ui.cltYm = C.addMonth(ym, -1); render(); } }, icon('left')),
         h('b', { style: 'font-size:17px' }, ymLabel(ym)),
         h('button', { class: 'icon-btn', 'aria-label': 'Próximo mês', disabled: ym >= cur ? true : null, style: ym >= cur ? 'opacity:.35' : null, onclick: () => { ui.cltYm = C.addMonth(ym, 1); render(); } }, icon('right'))),
-      h('div', { class: 'hero' }, h('div', { class: 'cap' }, p.usedReal ? 'Líquido (informado do holerite)' : 'Líquido estimado do mês'), h('div', { class: 'big num' }, money(p.net)),
+      h('div', { class: 'hero', style: `background:linear-gradient(135deg,color-mix(in srgb,${j.color} 80%,#0b1020),color-mix(in srgb,${j.color} 40%,#0b1020))` }, h('div', { class: 'cap' }, p.usedReal ? 'Líquido (informado do holerite)' : 'Líquido estimado do mês'), h('div', { class: 'big num' }, money(p.net)),
+        p.gross > 0 ? h('div', { class: 'keep' }, h('span', { class: 'kbar' }, h('span', { style: `width:${Math.max(0, Math.min(100, Math.round(p.net / p.gross * 100)))}%` })), h('span', { class: 'kt' }, `Fica com ${Math.max(0, Math.min(100, Math.round(p.net / p.gross * 100)))}% do bruto`)) : null,
         h('div', { class: 'grid2', style: 'margin-top:10px' },
           h('div', null, h('div', { class: 'cap' }, 'Bruto'), h('b', { class: 'num' }, money(p.gross))),
           h('div', null, h('div', { class: 'cap' }, 'Descontos'), h('b', { class: 'num' }, money(p.totalDed))))),
@@ -1113,7 +1128,7 @@
       bs.map(b => {
         const g = all.find(x => x.key === `clt:${j.id}:${ym}:ben:${b.id}`);
         return h('button', { class: 'item', style: 'min-height:52px', disabled: g ? null : true, onclick: () => g && openCltPayDetail(g) },
-          h('span', { class: 'grow' }, h('b', null, b.name), h('span', { class: 'sm mut' }, `Cai ${fmtShort(C.benefitDate(b, ym, S.settings))}`)), h('b', { class: 'num' }, money(b.value)), statusPill(g));
+          h('span', { class: 'grow' }, h('b', null, b.name), h('span', { class: 'sm mut' }, `Cai ${fmtShort(C.benefitDate(b, ym, S.settings))}`)), h('span', { class: 'rcol' }, h('b', { class: 'num' }, money(b.value)), statusPill(g)));
       }));
   }
   function fgtsTotal(j) {
@@ -1172,7 +1187,7 @@
   function openCltPayDetail(g) {
     const j = job(g.jobId); if (!j) { closeSheet(); return; }
     const body = h('div', { class: 'stack' });
-    body.append(h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${j.color}` }), h('b', null, j.name)), statusPill(g)));
+    body.append(dhead(j.name, j.color, statusPill(g)));
     body.append(h('div', null, h('div', { class: 'sm mut' }, g.label), h('div', { class: 'num b', style: 'font-size:28px' }, money(g.total)), h('div', { class: 'sm mut' }, `Pagamento em ${fmtLong(g.payDate)}`)));
     if (g.ben) {
       body.append(h('div', { class: 'card stack' }, h('div', { class: 'sm' }, `${g.benName} de ${ymLabel(g.ym)}, crédito em ${fmtLong(g.payDate)}.`), h('div', { class: 'xs mut' }, 'Benefício não entra no líquido do holerite nem nos totais de recebido e a receber. Para mudar valor ou data, edite o emprego.'),
@@ -1308,6 +1323,8 @@
     main.replaceChildren(views[ui.tab]());
     if (ui.tab !== 'cal') ui.offMode = false;
     window.scrollTo(0, keepScroll);
+    const artIcon = { home: 'home', cal: 'cal', pay: 'pay', clt: 'work', biz: 'biz' }[ui.tab];
+    main.querySelectorAll('.empty:not(.hasart)').forEach(el => { el.classList.add('hasart'); el.prepend(h('div', { class: 'art', 'aria-hidden': 'true' }, icon(artIcon))); });
     document.querySelectorAll('nav.tabbar button').forEach(b => b.getAttribute('data-tab') === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   }
   function boot() {
