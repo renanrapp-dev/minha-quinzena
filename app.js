@@ -50,7 +50,7 @@
     pay: '<rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10.5h19"/><path d="M6.5 15.5h3"/>',
     biz: '<path d="M4 21V8l8-5 8 5v13"/><path d="M9 21v-6h6v6"/><path d="M9 11h.01M15 11h.01"/>',
     chev: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>',
-    x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', repeat: '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', work: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18"/>', moon: '<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>'
   };
   const icon = n => h('span', { html: `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`, style: 'display:inline-flex' });
@@ -383,8 +383,55 @@
       onOff: () => { if (toggleOff(ui.draft.date)) { toast(off() ? 'Folga marcada' : 'Folga desmarcada'); const b = card.querySelector('#offBtn'); if (b) b.textContent = off() ? 'Desmarcar folga' : 'Folga'; } }
     });
     card.append(form);
+    const bk = backupBanner(), rp = repeatBar();
+    if (bk) wrap.append(bk);
+    if (rp) wrap.append(rp);
     wrap.append(card, summaryCard());
     return wrap;
+  }
+
+  /* repetir último dia lançado */
+  function repeatBar() {
+    const t = todayStr();
+    if (S.offs[t] || entriesOn(t).length) return null;
+    const prev = S.entries.map(e => e.date).filter(d => d < t).sort().pop();
+    if (!prev) return null;
+    if (Date.parse(t + 'T00:00:00Z') - Date.parse(prev + 'T00:00:00Z') > 10 * 864e5) return null;
+    const list = entriesOn(prev).filter(e => comp(e.companyId));
+    if (!list.length) return null;
+    const names = list.map(e => comp(e.companyId).name).join(' + ');
+    const when = prev === C.addDays(t, -1) ? 'ontem' : fmtShort(prev);
+    return h('button', { class: 'repeat', onclick: () => {
+      let sum = 0;
+      for (const e of list) {
+        const c = comp(e.companyId);
+        const ne = JSON.parse(JSON.stringify(e));
+        ne.id = uid(); ne.date = t;
+        if (e.base === C.rateFor(c, e.date, S.settings)) ne.base = C.rateFor(c, t, S.settings);
+        if (!ne.payCustom) ne.payDate = C.payDate(c.pay, t) || t;
+        S.entries.push(ne); sum += entryTotal(ne);
+      }
+      delete S.offs[t]; ui.draft = null; save();
+      toast(`Lançado: ${money(sum)}`);
+      render();
+    } }, icon('repeat'), h('span', null, h('b', null, `Repetir ${when}`), h('small', null, names)));
+  }
+
+  /* lembrete de backup (a cada 7 dias) */
+  function backupBanner() {
+    const t = todayStr();
+    if (!S.entries.length) return null;
+    const last = S.settings.lastBackup || '';
+    const dd = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5);
+    const age = last ? dd(last, t) : null;
+    if (age != null && age < 7) return null;
+    const sn = S.settings.backupSnooze;
+    if (sn && dd(sn, t) < 2) return null;
+    const txt = age == null ? 'Você ainda não fez backup. Se o celular quebrar, os dados se perdem.' : `Faz ${age} dias que você não faz backup.`;
+    return h('div', { class: 'banner backup' }, h('div', null, h('b', null, 'Salve seus dados'), h('div', { class: 'sm' }, txt)),
+      h('div', { class: 'row', style: 'gap:8px;margin-top:10px' },
+        h('button', { class: 'btn pri', onclick: () => { exportBackup(); render(); } }, 'Fazer backup'),
+        h('button', { class: 'btn', onclick: () => { S.settings.backupSnooze = t; save(); render(); } }, 'Depois')));
   }
 
   function monthEntries(y, m) { const k = `${y}-${pad(m)}`; return S.entries.filter(e => monthKey(e.date) === k); }
@@ -436,6 +483,14 @@
     const legend = h('div', { class: 'legend' },
       per.length ? per.map(x => h('div', { class: 'lg' }, h('div', { class: 'lgt' }, h('i', { style: `background:${x.c.color}` }), h('span', { class: 'n' }, x.c.name)), h('div', { class: 'lgv' }, h('span', { class: 'lgb' }, h('span', { style: `width:${Math.max(4, Math.round(x.total / (total || 1) * 100))}%;background:${x.c.color}` })), h('b', { class: 'num' }, money(x.total))))) : h('div', { class: 'mut' }, 'Sem lançamentos neste mês'),
       goal ? h('div', { class: 'mut xs' }, `Meta: ${money(goal)}`) : null);
+    if (goal) {
+      const pct = Math.round(total / goal * 100), left = goal - total;
+      const dim = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate(), dleft = dim - p.d;
+      card.append(h('div', { class: 'goalbar' },
+        h('div', { class: 'row between' }, h('b', null, 'Meta do mês'), h('span', { class: 'num b' }, `${pct}%`)),
+        h('div', { class: 'gtrack', role: 'progressbar', 'aria-valuenow': Math.min(pct, 100), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span', { style: `width:${Math.min(100, pct)}%` })),
+        h('div', { class: 'xs mut' }, left > 0 ? `Faltam ${money(left)} · ${dleft ? `${dleft} dia${dleft > 1 ? 's' : ''} até o fim do mês` : 'último dia do mês'}` : `Meta batida! ${money(-left)} acima`)));
+    }
     card.append(h('div', { class: 'donutwrap' }, h('div', { class: 'donut' }, svg, ctr), legend));
     return card;
   }
@@ -1032,6 +1087,7 @@
       h('div', { class: 'sm mut' }, 'Para restaurar, escolha um arquivo exportado antes:'), file, out));
   }
   function exportBackup() {
+    S.settings.lastBackup = todayStr(); save();
     const blob = new Blob([JSON.stringify({ app: 'diarias', version: C.CURRENT_VERSION, exportedAt: new Date().toISOString(), data: S }, null, 2)], { type: 'application/json' });
     const a = h('a', { href: URL.createObjectURL(blob), download: `diarias-backup-${todayStr()}.json` });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
