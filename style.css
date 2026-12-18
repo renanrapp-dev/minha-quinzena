@@ -313,3 +313,7 @@ html,body{transition:background-color .3s,color .3s}
 .goalbar{display:grid;gap:8px;padding:14px;border-radius:16px;background:var(--fill)}
 .gtrack{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
 .gtrack span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--pri),var(--ok));transition:width .6s ease}
+
+.day.ring{border-width:3px;padding:2px 0 1px;z-index:0}
+.day.ring:not(.off){z-index:1}
+.day.ring .d{text-shadow:0 0 6px rgba(255,255,255,.15)}

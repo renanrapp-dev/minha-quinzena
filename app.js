@@ -519,14 +519,15 @@
       if (isOff) offs++;
       const tot = es.reduce((a, e) => a + entryTotal(e), 0);
       const ids = [...new Set(es.map(e => e.companyId))], cols = ids.map(id => (comp(id) ? comp(id).color : '#999'));
-      const n = cols.length, G = 10; // G = abertura (graus) entre as partes da borda
-      const edge = n ? (n === 1 ? `linear-gradient(${cols[0]},${cols[0]})` : `conic-gradient(from 180deg, ${cols.map((c, k) => `${c} ${(k * 360 / n) + G / 2}deg ${((k + 1) * 360 / n) - G / 2}deg, transparent ${((k + 1) * 360 / n) - G / 2}deg ${((k + 1) * 360 / n) + G / 2}deg`).join(', ')}, ${cols[0]} ${360 - G / 2}deg)`) : '';
-      const tint = c => `color-mix(in srgb, ${c} 10%, var(--soft))`;
+      const n = cols.length;
+      const edge = n ? (n === 1 ? `linear-gradient(${cols[0]},${cols[0]})` : `linear-gradient(90deg, ${cols.map((c, k) => `${c} ${(k * 100 / n).toFixed(1)}% ${((k + 1) * 100 / n).toFixed(1)}%`).join(', ')})`) : '';
+      const tint = c => `color-mix(in srgb, ${c} 14%, var(--soft))`;
       const fill = n === 1 ? `linear-gradient(${tint(cols[0])},${tint(cols[0])})` : n ? `linear-gradient(90deg, ${cols.map((c, k) => `${tint(c)} ${(k * 100 / n).toFixed(1)}% ${((k + 1) * 100 / n).toFixed(1)}%`).join(', ')})` : '';
       const ring = n && !isOff ? `${fill} padding-box, ${edge} border-box` : '';
+      const glow = n === 1 ? `0 0 9px 1px ${cols[0]}` : n === 2 ? `-4px 0 9px -1px ${cols[0]}, 4px 0 9px -1px ${cols[1]}` : n ? `-4px 0 9px -1px ${cols[0]}, 4px 0 9px -1px ${cols[n - 1]}, 0 4px 9px -1px ${cols[1]}` : '';
       const cls = ['day', es.length ? 'has ring' : '', isOff ? 'off' : '', hm[s] ? 'hol' : '', s === t ? 'today' : ''].join(' ');
       const labelParts = [`${d} de ${MONTHS[m - 1]}`, hm[s] || '', es.length ? money(tot) : '', es.length ? ids.map(id => comp(id) ? comp(id).name : '').filter(Boolean).join(' e ') : '', isOff ? 'folga' : ''].filter(Boolean).join(', ');
-      grid.append(h('button', { class: cls, 'aria-label': labelParts, title: hm[s] || '', style: ring ? `background:${ring}` : null, onclick: () => onDay(s) },
+      grid.append(h('button', { class: cls, 'aria-label': labelParts, title: hm[s] || '', style: ring ? `background:${ring};box-shadow:${glow}` : null, onclick: () => onDay(s) },
         h('span', { class: 'd num' }, String(d)),
         es.length ? h('span', { class: 'v num' }, Math.round(tot / 100).toLocaleString('pt-BR')) : null,
         isOff ? h('span', { class: 'v' }, 'folga') : null));
