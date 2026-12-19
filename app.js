@@ -45,6 +45,7 @@
     return el;
   }
   const ICONS = {
+    moon: '<path d="M20.5 14.2A8.5 8.5 0 119.8 3.5a7 7 0 0010.7 10.7z"/>',
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
     cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',
     pay: '<rect x="2.5" y="6" width="19" height="13" rx="3"/><path d="M2.5 10.5h19"/><path d="M6.5 15.5h3"/>',
@@ -364,7 +365,7 @@
     const t = todayStr(), p = C.parse(t);
     const mTot = monthEntries(p.y, p.m).reduce((s, e) => s + entryTotal(e), 0) + jobs().reduce((s, j) => s + ((!j.trackFrom || j.trackFrom <= C.ymOf(t)) ? Math.max(0, payrollOf(j, C.ymOf(t)).net) : 0), 0);
     wrap.append(h('div', { class: 'row between topbar' },
-      h('h1', null, h('small', null, `${cap(DOWFULL[C.dow(t)])}`), `${p.d} de ${MONTHS[p.m - 1]}`),
+      h('div', { class: 'greetbox' }, h('div', { class: 'greet' }, greeting()), h('h1', null, h('small', null, `${cap(DOWFULL[C.dow(t)])}`), `${p.d} de ${MONTHS[p.m - 1]}`), h('div', { class: 'greet2' }, greetSub(t))),
       S.companies.length ? h('button', { class: 'mpill', 'aria-label': `Total de ${MONTHS[p.m - 1]}: ${money(mTot)}. Abrir calendário`, onclick: () => { ui.tab = 'cal'; render(); } }, h('span', { class: 'xs b' }, MON3[p.m - 1].toUpperCase()), h('b', { class: 'num' }, money(mTot))) : null));
     if (!S.companies.length) {
       wrap.append(h('div', { class: 'card empty' }, h('b', null, 'Cadastre sua primeira empresa'), 'Defina o nome, a cor e o valor da diária para começar a lançar.',
@@ -390,6 +391,26 @@
     return wrap;
   }
 
+  function greeting() {
+    const hr = new Date().getHours(), g = hr < 5 ? 'Boa madrugada' : hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite';
+    const n = (S.settings.name == null ? 'Renan' : S.settings.name).trim();
+    return n ? `${g}, ${n}` : g;
+  }
+  function greetSub(t) {
+    const es = entriesOn(t);
+    if (S.offs[t]) return 'Hoje é folga. Descanse.';
+    if (es.length) return `Hoje já lançado: ${money(es.reduce((a, e) => a + entryTotal(e), 0))}`;
+    return S.entries.length ? 'Você ainda não lançou hoje.' : 'Cadastre uma empresa e lance seu primeiro dia.';
+  }
+  function confetti() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = h('div', { class: 'confetti', 'aria-hidden': 'true' });
+    const cols = ['#f59e0b', '#3b82f6', '#10b981', '#ec4899', '#8d84ff', '#facc15'];
+    for (let i = 0; i < 46; i++) box.append(h('i', { style: `left:${Math.random() * 100}%;background:${cols[i % cols.length]};--dx:${Math.round((Math.random() - .5) * 160)}px;--r:${Math.round(Math.random() * 720)}deg;animation-delay:${(Math.random() * .5).toFixed(2)}s;animation-duration:${(1.8 + Math.random() * 1.2).toFixed(2)}s` }));
+    document.body.append(box); if (navigator.vibrate) try { navigator.vibrate([20, 40, 20]); } catch (_) { /* ok */ }
+    setTimeout(() => box.remove(), 3600);
+    toast('Meta do mês batida! Parabéns');
+  }
   /* repetir último dia lançado */
   function repeatBar() {
     const t = todayStr();
@@ -483,11 +504,12 @@
     const legend = h('div', { class: 'legend' },
       per.length ? per.map(x => h('div', { class: 'lg' }, h('div', { class: 'lgt' }, h('i', { style: `background:${x.c.color}` }), h('span', { class: 'n' }, x.c.name)), h('div', { class: 'lgv' }, h('span', { class: 'lgb' }, h('span', { style: `width:${Math.max(4, Math.round(x.total / (total || 1) * 100))}%;background:${x.c.color}` })), h('b', { class: 'num' }, money(x.total))))) : h('div', { class: 'mut' }, 'Sem lançamentos neste mês'),
       goal ? h('div', { class: 'mut xs' }, `Meta: ${money(goal)}`) : null);
+    if (goal && total >= goal && S.settings.goalHit !== C.ymOf(t)) { S.settings.goalHit = C.ymOf(t); save(); setTimeout(confetti, 350); }
     if (goal) {
       const pct = Math.round(total / goal * 100), left = goal - total;
       const dim = new Date(Date.UTC(p.y, p.m, 0)).getUTCDate(), dleft = dim - p.d;
       card.append(h('div', { class: 'goalbar' },
-        h('div', { class: 'row between' }, h('b', null, 'Meta do mês'), h('span', { class: 'num b' }, `${pct}%`)),
+        h('div', { class: 'row between' }, h('b', null, 'Meta do mês'), pct >= 100 ? h('span', { class: 'pill ok goalok' }, icon('check'), 'Meta batida') : h('span', { class: 'num b' }, `${pct}%`)),
         h('div', { class: 'gtrack', role: 'progressbar', 'aria-valuenow': Math.min(pct, 100), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span', { style: `width:${Math.min(100, pct)}%` })),
         h('div', { class: 'xs mut' }, left > 0 ? `Faltam ${money(left)} · ${dleft ? `${dleft} dia${dleft > 1 ? 's' : ''} até o fim do mês` : 'último dia do mês'}` : `Meta batida! ${money(-left)} acima`)));
     }
@@ -501,8 +523,8 @@
     if (!ui.cal) ui.cal = { y: tp.y, m: tp.m };
     const { y, m } = ui.cal;
     const hm = C.holidays(y, S.settings);
-    const wrap = h('div', { class: 'view' });
-    const shift = n => { let mm = m + n, yy = y; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } ui.cal = { y: yy, m: mm }; render(); };
+    const wrap = h('div', { class: 'view' + (ui.calDir ? ' slide-' + ui.calDir : '') }); ui.calDir = null;
+    const shift = n => { ui.calDir = n > 0 ? 'next' : 'prev'; let mm = m + n, yy = y; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } ui.cal = { y: yy, m: mm }; render(); };
     const card = h('section', { class: 'card stack calcard' });
     card.append(h('div', { class: 'row between calhead' },
       h('button', { class: 'icon-btn', 'aria-label': 'Mês anterior', onclick: () => shift(-1) }, icon('left')),
@@ -530,8 +552,11 @@
       grid.append(h('button', { class: cls, 'aria-label': labelParts, title: hm[s] || '', style: ring ? `background:${ring};box-shadow:${glow}` : null, onclick: () => onDay(s) },
         h('span', { class: 'd num' }, String(d)),
         es.length ? h('span', { class: 'v num' }, Math.round(tot / 100).toLocaleString('pt-BR')) : null,
-        isOff ? h('span', { class: 'v' }, 'folga') : null));
+        isOff ? h('span', { class: 'v offi' }, icon('moon')) : null));
     }
+    let sx = 0, sy = 0, st0 = 0;
+    grid.addEventListener('touchstart', e => { const t0 = e.touches[0]; sx = t0.clientX; sy = t0.clientY; st0 = Date.now(); }, { passive: true });
+    grid.addEventListener('touchend', e => { const t0 = e.changedTouches[0], dx = t0.clientX - sx, dy = t0.clientY - sy; if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.6 && Date.now() - st0 < 700) shift(dx < 0 ? 1 : -1); }, { passive: true });
     card.append(grid);
     const total = ents.reduce((s, e) => s + entryTotal(e), 0);
     const worked = new Set(ents.map(e => e.date)).size;
@@ -542,9 +567,10 @@
     const tool = h('section', { class: 'card stack' },
       ui.offMode ? h('div', { class: 'banner' }, 'Toque nos dias para marcar ou desmarcar folga.') : null,
       h('button', { class: 'btn block ' + (ui.offMode ? 'pri' : ''), onclick: () => { ui.offMode = !ui.offMode; render(); } }, ui.offMode ? 'Concluir folgas' : 'Marcar folgas em vários dias'),
+      S.companies.length > 1 ? h('div', { class: 'legend-row cos' }, S.companies.map(c => h('span', null, h('i', { style: `background:${c.color};box-shadow:0 0 6px ${c.color}` }), c.name))) : null,
       h('div', { class: 'legend-row' },
         h('span', null, h('i', { style: 'background:var(--soft);border:1px solid var(--line)' }), 'Lançado'),
-        h('span', null, h('i', { style: 'background:repeating-linear-gradient(135deg,var(--fill) 0 3px,var(--line) 3px 5px)' }), 'Folga'),
+        h('span', null, h('i', { style: 'background:var(--fill);border:1.5px dashed var(--mut)' }), 'Folga'),
         h('span', null, h('i', { style: 'background:var(--bad);border-radius:50%' }), 'Feriado')));
     wrap.append(card, stats, tool);
     return wrap;
@@ -652,8 +678,17 @@
       const es = withH.filter(e => monthKey(e.date) === mk);
       const [yy, mm] = mk.split('-').map(Number);
       const dates = [...new Set(es.map(e => e.date))].sort().reverse();
+      const byC = S.companies.map(c => ({ c, m: sumMins(es.filter(e => e.companyId === c.id)) })).filter(x => x.m > 0);
+      const tm = byC.reduce((a, x) => a + x.m, 0) || 1;
+      const dayList = [...new Set(es.map(e => e.date))].sort(), maxD = Math.max(1, ...dayList.map(d => sumMins(es.filter(e => e.date === d))));
+      const chart = h('div', { class: 'hchart' },
+        h('div', { class: 'vbars', 'aria-hidden': 'true' }, dayList.map(d => h('div', { class: 'vcol', title: `${fmtShort(d)} · ${C.fmtHours(sumMins(es.filter(e => e.date === d)))}` },
+          byC.map(x => { const mm2 = sumMins(es.filter(e => e.date === d && e.companyId === x.c.id)); return mm2 ? h('i', { style: `height:${Math.max(3, mm2 / maxD * 100)}%;background:${x.c.color}` }) : null; })))),
+        h('div', { class: 'stackbar' }, byC.map(x => h('span', { style: `width:${x.m / tm * 100}%;background:${x.c.color}` }))),
+        h('div', { class: 'legend-row' }, byC.map(x => h('span', null, h('i', { style: `background:${x.c.color}` }), `${x.c.name} · ${C.fmtHours(x.m)}`))));
       box.append(h('section', { class: 'card stack' },
         h('div', { class: 'row between' }, h('h2', null, `${cap(MONTHS[mm - 1])} ${yy}`), h('span', { class: 'pill pri' }, `${C.fmtHours(sumMins(es))} · ${dates.length} dia${dates.length > 1 ? 's' : ''}`)),
+        chart,
         dates.map(date => {
           const de = es.filter(e => e.date === date);
           return h('div', { style: 'display:flex;flex-direction:column' },
@@ -799,6 +834,9 @@
       h('div', null, h('b', { class: 'num' }, money(cTot)), h('span', null, 'CLT (líquido)')),
       h('div', null, h('b', { class: 'num', style: 'color:var(--ok)' }, money(dTot + cTot)), h('span', null, 'Total'))));
     if (!rows.length && !cltRows.length) { box.append(h('div', { class: 'card empty' }, h('b', null, 'Sem dados no período'), 'Lance alguns dias para comparar as empresas.')); return box; }
+    if (rows.length > 1) box.append(h('section', { class: 'card stack' }, h('b', null, 'Participação no total'),
+      h('div', { class: 'stackbar tall' }, rows.map(r => h('span', { style: `width:${r.total / (dTot || 1) * 100}%;background:${r.c.color}` }))),
+      h('div', { class: 'legend-row' }, rows.map(r => h('span', null, h('i', { style: `background:${r.c.color}` }), `${r.c.name} ${Math.round(r.total / (dTot || 1) * 100)}%`)))));
     if (rows.length) box.append(h('div', { class: 'card stack' }, rows.map(r => h('div', { class: 'stack', style: 'gap:8px' },
       h('div', { class: 'row between' }, h('div', { class: 'row' }, h('span', { class: 'dot', style: `background:${r.c.color}` }), h('b', null, r.c.name)), h('b', { class: 'num', style: 'font-size:18px' }, money(r.total))),
       h('div', { class: 'bar-track' }, h('div', { class: 'bar-fill', style: `width:${Math.max(3, r.total / max * 100)}%;background:${r.c.color}` })),
@@ -832,6 +870,7 @@
     const goal = S.settings.goal;
     const rowBtn = (title, sub, fn) => h('button', { class: 'item', onclick: fn }, h('span', { class: 'grow' }, h('b', null, title), h('span', { class: 'sm mut' }, sub)), icon('right'));
     const more = h('section', { class: 'card' },
+      rowBtn('Aparência', 'Cor do app e seu nome', openLook),
       rowBtn('Meta do mês', goal ? money(goal) : 'Opcional', openGoal),
       rowBtn('Feriados', 'Nacionais automáticos e extras', openHolidays),
       rowBtn('Importar lançamentos', 'Colar texto como “08/10 190 60”', openImport),
@@ -992,6 +1031,34 @@
     openSheet(existing ? 'Editar empresa' : 'Nova empresa', body);
   }
 
+  const ACCENTS = [
+    ['roxo', 'Roxo', null],
+    ['azul', 'Azul', ['#1d6fe0', '#e3efff', '#6aa9ff', '#17325c', '#0a1224']],
+    ['verde', 'Verde', ['#0c8f64', '#dcf6ec', '#34d7a3', '#10382f', '#06201a']],
+    ['rosa', 'Rosa', ['#d6336c', '#ffe3ee', '#ff7aa8', '#4a1b30', '#2a0a16']],
+    ['laranja', 'Laranja', ['#d9730d', '#ffecd2', '#ffa94d', '#46290d', '#231203']]
+  ];
+  function applyAccent() {
+    let el = document.getElementById('accentcss');
+    const a = ACCENTS.find(x => x[0] === S.settings.accent);
+    if (!a || !a[2]) { if (el) el.remove(); return; }
+    const [l, ls, d, ds, di] = a[2];
+    if (!el) { el = document.createElement('style'); el.id = 'accentcss'; document.head.append(el); }
+    el.textContent = `:root{--pri:${l};--soft:${ls}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--pri:${d};--soft:${ds};--pri-ink:${di}}}:root[data-theme="dark"]{--pri:${d};--soft:${ds};--pri-ink:${di}}`;
+  }
+  function openLook() {
+    let nm = S.settings.name == null ? 'Renan' : S.settings.name;
+    const sw = h('div', { class: 'accents' });
+    const draw = () => sw.replaceChildren(...ACCENTS.map(([k, l, v]) => h('button', { class: 'acc', type: 'button', 'aria-pressed': String((S.settings.accent || 'roxo') === k), 'aria-label': l, onclick: () => { S.settings.accent = k; save(); applyAccent(); draw(); } },
+      h('i', { style: `background:${v ? v[0] : '#5548e6'}` }), l)));
+    draw();
+    const inp = h('input', { type: 'text', value: nm, maxlength: '20', placeholder: 'Seu nome', 'aria-label': 'Seu nome' });
+    inp.addEventListener('input', () => { nm = inp.value; });
+    openSheet('Aparência', h('div', { class: 'stack' },
+      h('div', { class: 'field' }, h('span', null, 'Cor do app'), sw),
+      h('div', { class: 'field' }, h('span', null, 'Seu nome (aparece na saudação)'), inp),
+      h('button', { class: 'btn pri block', onclick: () => { S.settings.name = nm.trim(); save(); toast('Atualizado'); closeSheet(); render(); } }, 'Salvar')));
+  }
   function openGoal() {
     let v = S.settings.goal || 0;
     openSheet('Meta do mês', h('div', { class: 'stack' },
@@ -1372,14 +1439,27 @@
 
   /* ---------- navegação e render ---------- */
   const TABS = [['home', 'Início', 'home'], ['cal', 'Calendário', 'cal'], ['pay', 'Pagamentos', 'pay'], ['clt', 'CLT', 'work'], ['biz', 'Empresas', 'biz']];
+  function countUp(root) {
+    if (navigator.webdriver || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    root.querySelectorAll('.mpill b, .ctr b, .stats b.num, .next .v, .mtitle small').forEach(el => {
+      const m = /^R\$\s*([\d.]+),(\d\d)$/.exec(el.textContent.trim()); if (!m) return;
+      const end = Number(m[1].replace(/\./g, '')) * 100 + Number(m[2]), txt = el.textContent, t0 = performance.now();
+      const step = now => { const k = Math.min(1, (now - t0) / 600), e = 1 - Math.pow(1 - k, 3); el.textContent = k >= 1 ? txt : money(Math.round(end * e)); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    });
+  }
   function render() {
     const main = document.getElementById('view');
     const views = { home: viewHome, cal: viewCal, pay: viewPay, clt: viewClt, biz: viewBiz };
     const keepScroll = main.dataset.tab === ui.tab ? window.scrollY : 0;
+    const changed = main.dataset.tab && main.dataset.tab !== ui.tab, order = TABS.map(x => x[0]);
+    const dirCls = changed ? (order.indexOf(ui.tab) > order.indexOf(main.dataset.tab) ? 'tab-fwd' : 'tab-back') : '';
     main.dataset.tab = ui.tab;
     main.replaceChildren(views[ui.tab]());
     if (ui.tab !== 'cal') ui.offMode = false;
     window.scrollTo(0, keepScroll);
+    if (dirCls && main.firstChild) main.firstChild.classList.add(dirCls);
+    if (changed) countUp(main);
     const artIcon = { home: 'home', cal: 'cal', pay: 'pay', clt: 'work', biz: 'biz' }[ui.tab];
     main.querySelectorAll('.empty:not(.hasart)').forEach(el => { el.classList.add('hasart'); el.prepend(h('div', { class: 'art', 'aria-hidden': 'true' }, icon(artIcon))); });
     document.querySelectorAll('nav.tabbar button').forEach(b => b.getAttribute('data-tab') === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
@@ -1387,7 +1467,7 @@
   function boot() {
     const nav = document.querySelector('nav.tabbar');
     TABS.forEach(([k, l, ic]) => nav.append(h('button', { 'data-tab': k, type: 'button', onclick: () => { if (ui.tab !== k) { ui.tab = k; ui.selMode = false; ui.sel.clear(); closeSheet(true); render(); window.scrollTo(0, 0); } } }, icon(ic), l)));
-    render();
+    applyAccent(); render();
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheetEl) render(); });
   }
   window.__diarias = { get state() { return S; }, ui, render, C };

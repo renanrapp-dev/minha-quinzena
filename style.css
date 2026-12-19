@@ -317,3 +317,40 @@ html,body{transition:background-color .3s,color .3s}
 .day.ring{border-width:3px;padding:2px 0 1px;z-index:0}
 .day.ring:not(.off){z-index:1}
 .day.ring .d{text-shadow:0 0 6px rgba(255,255,255,.15)}
+
+/* ---- visual v2 ---- */
+.greetbox{min-width:0}
+.greet{font-size:14px;font-weight:700;color:var(--pri);margin-bottom:2px}
+.greet2{font-size:13px;color:var(--mut);margin-top:4px;font-weight:600}
+.view.slide-next{animation:slN .26s cubic-bezier(.2,.8,.2,1) backwards}
+.view.slide-prev{animation:slP .26s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes slN{from{opacity:0;transform:translateX(34px)}to{opacity:1;transform:none}}
+@keyframes slP{from{opacity:0;transform:translateX(-34px)}to{opacity:1;transform:none}}
+.view.tab-fwd{animation:slN .26s cubic-bezier(.2,.8,.2,1) backwards}
+.view.tab-back{animation:slP .26s cubic-bezier(.2,.8,.2,1) backwards}
+.day.off{background:var(--fill);border:1.5px dashed color-mix(in srgb,var(--mut) 45%,transparent);padding:3.5px 0 1px;justify-content:center;gap:0}
+.day.off .d{color:var(--mut)}
+.day.off .offi{display:flex;margin-top:2px;color:var(--mut)}
+.day.off .offi svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.legend-row.cos{margin-bottom:4px}
+.stackbar{display:flex;gap:3px;height:12px;border-radius:99px;overflow:hidden}
+.stackbar.tall{height:18px}
+.stackbar span{display:block;height:100%;border-radius:4px;transform-origin:left;animation:growx .7s cubic-bezier(.2,.8,.2,1) backwards}
+.bar-fill{transform-origin:left;animation:growx .7s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes growx{from{transform:scaleX(0)}to{transform:none}}
+.hchart{display:grid;gap:10px}
+.vbars{display:flex;align-items:flex-end;gap:3px;height:64px;padding:0 2px}
+.vcol{flex:1;max-width:18px;height:100%;display:flex;flex-direction:column-reverse;justify-content:flex-start;gap:1px}
+.vcol i{display:block;border-radius:3px;animation:growy .6s cubic-bezier(.2,.8,.2,1) backwards;transform-origin:bottom}
+@keyframes growy{from{transform:scaleY(0)}to{transform:none}}
+.goalok{display:inline-flex;align-items:center;gap:4px;animation:pop .5s cubic-bezier(.2,1.4,.4,1)}
+.goalok svg{width:14px;height:14px}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:90}
+.confetti i{position:absolute;top:-12px;width:8px;height:14px;border-radius:2px;animation:fall 2.4s ease-in forwards}
+@keyframes fall{to{transform:translate(var(--dx),105vh) rotate(var(--r));opacity:.9}}
+.accents{display:flex;flex-wrap:wrap;gap:8px}
+.acc{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:99px;background:var(--fill);font-weight:700;border:2px solid transparent}
+.acc[aria-pressed=true]{border-color:var(--pri)}
+.acc i{width:18px;height:18px;border-radius:50%}
+@media (prefers-reduced-motion:reduce){.view,.stackbar span,.bar-fill,.vcol i,.goalok{animation:none!important}.confetti{display:none}}
