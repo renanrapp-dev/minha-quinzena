@@ -1,6 +1,8 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
-const SHOTS = '/tmp/claude-0/-home-claude/5fe925d2-13c4-554c-be04-d3ed0c9fa197/scratchpad/shots';
+const SHOTS = '/tmp/diarias-shots';
+require('fs').mkdirSync(SHOTS, { recursive: true });
+const APP_URL = 'file://' + require('path').join(__dirname, 'index.html');
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'pt-BR', timezoneId: 'America/Sao_Paulo', hasTouch: true, isMobile: true, acceptDownloads: true });
@@ -9,7 +11,7 @@ const SHOTS = '/tmp/claude-0/-home-claude/5fe925d2-13c4-554c-be04-d3ed0c9fa197/s
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push('PAGEERROR ' + e.message));
   await page.clock.install({ time: new Date('2026-12-06T15:00:00-03:00') });
-  await page.goto('file:///home/claude/diarias-src/dist/Diarias.html');
+  await page.goto(APP_URL);
   const st = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__diarias.state)));
   const ok = m => console.log('✓', m);
 

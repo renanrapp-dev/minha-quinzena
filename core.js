@@ -106,6 +106,24 @@
   }
   const fmtHours = min => { if (min == null) return '—'; const h = Math.floor(min / 60), m = min % 60; return m ? `${h}h${String(m).padStart(2, '0')}` : `${h}h`; };
 
+  /* Minutos reais do turno dentro do período noturno urbano (22h–5h).
+     O turno pode virar a meia-noite. Não desconta o intervalo aqui:
+     quem chama decide a premissa (ver nightInfo). */
+  function nightMinutes(start, end) {
+    const a = toMin(start), b = toMin(end);
+    if (a == null || b == null) return 0;
+    let dur = b - a; if (dur < 0) dur += 1440;
+    if (!dur) return 0;
+    let tot = 0;
+    for (let k = -1; k <= 2; k++) {
+      for (const [w0, w1] of [[0, 300], [1320, 1440]]) { // 0h–5h e 22h–24h
+        const lo = Math.max(a, w0 + k * 1440), hi = Math.min(a + dur, w1 + k * 1440);
+        if (hi > lo) tot += hi - lo;
+      }
+    }
+    return tot;
+  }
+
   /* ---------- Totais do lançamento ---------- */
   // linha: { extraId, name, kind: 'fixed'|'unit'|'discount', value, qty }
   function lineAmount(l) {
@@ -122,8 +140,14 @@
 
   /* pay: { type:'eod'|'weekly'|'biweekly'|'monthly'|'after'|'manual', weekday, days, day, period:'day'|'week'|'fortnight'|'month' }
      Devolve a data de pagamento ou null (manual: quem lança escolhe). */
-  function payDate(pay, s) {
+  function payDate(pay, s, st) {
     pay = pay || { type: 'eod' };
+    const adj = d => {
+      if (!d || !pay.adjust || pay.adjust === 'none') return d;
+      if (pay.adjust === 'prev') return prevBusinessDay(d, st);
+      if (pay.adjust === 'next') return nextBusinessDay(d, st);
+      return d;
+    };
     switch (pay.type) {
       case 'eod': return s;
       case 'weekly': {
@@ -137,17 +161,17 @@
         while (dow(d) !== w) d = addDays(d, 1);
         return d;
       }
-      case 'biweekly': return addDays(fortnightEnd(s), pay.days == null ? 5 : pay.days);
+      case 'biweekly': return adj(addDays(fortnightEnd(s), pay.days == null ? 5 : pay.days));
       case 'monthly': {
         const p = parse(s);
         let y = p.y, m = p.m + 1;
         if (m > 12) { m = 1; y++; }
         const d = Math.min(pay.day || 5, dim(y, m));
-        return iso(y, m, d);
+        return adj(iso(y, m, d));
       }
       case 'after': {
         const end = { day: s, week: weekEnd(s), fortnight: fortnightEnd(s), month: monthEnd(s) }[pay.period || 'day'];
-        return addDays(end, pay.days == null ? 0 : pay.days);
+        return adj(addDays(end, pay.days == null ? 0 : pay.days));
       }
       case 'periods': {
         // períodos por dia do mês: { from, to (31 = fim do mês), day, month: 'same'|'next' }
@@ -156,7 +180,7 @@
         if (!per) return null;
         let y = p.y, m = p.m + (per.month === 'next' ? 1 : 0);
         if (m > 12) { m = 1; y++; }
-        return iso(y, m, Math.min(Math.max(per.day || 1, 1), dim(y, m)));
+        return adj(iso(y, m, Math.min(Math.max(per.day || 1, 1), dim(y, m))));
       }
       case 'manual': return null;
       default: return s;
@@ -249,6 +273,26 @@
     return rows;
   }
 
+  /* Quinzena que contém `todayStr`: período, total lançado, dias, média e projeção honesta.
+     Projeção = lançado + média/dia × dias úteis restantes sem lançamento (hoje conta só se ainda não lançado). */
+  function fortnightInfo(entries, todayStr, st, offs) {
+    const p = parse(todayStr);
+    const start = p.d <= 15 ? iso(p.y, p.m, 1) : iso(p.y, p.m, 16);
+    const end = p.d <= 15 ? iso(p.y, p.m, 15) : iso(p.y, p.m, dim(p.y, p.m));
+    const inPeriod = (entries || []).filter(e => e.date >= start && e.date <= end);
+    const total = inPeriod.reduce((a, e) => a + entryTotal(e), 0);
+    const workedDates = new Set(inPeriod.map(e => e.date));
+    const days = workedDates.size;
+    const avg = days ? Math.round(total / days) : 0;
+    let remaining = 0;
+    for (let d = todayStr; d <= end; d = addDays(d, 1)) {
+      if (workedDates.has(d)) continue;
+      if (offs && offs[d]) continue;
+      if (isBusinessDay(d, st)) remaining++;
+    }
+    return { start, end, total, days, avg, remaining, projection: total + avg * remaining };
+  }
+
   /* ---------- CLT (tabelas de 2026, valores em centavos) ---------- */
   const TAX = {
     year: 2026,
@@ -312,10 +356,76 @@
     const [y, m] = (r.when === 'prev' ? addMonth(ym, -1) : ym).split('-').map(Number);
     return r.type === 'dia' ? fixedDate(y, m, r.day || 1, r.adjust || 'prev', st) : nthBusinessDay(y, m, r.n || 1, st);
   }
+  /* ---------- Escala CLT (5x2 manual ou 2x2 de 12h) ---------- */
+  /* job.scale = { type:'5x2'|'2x2', anchor:'AAAA-MM-DD' }.
+     Emprego antigo sem scale = 5x2 com sched.days. No 2x2, anchor é o
+     primeiro dia de trabalho do ciclo (trabalha anchor e anchor+1, folga +2/+3). */
+  const scaleOf = job => {
+    const sc = (job && job.scale) || {};
+    return { type: sc.type === '2x2' ? '2x2' : '5x2', anchor: sc.anchor || '' };
+  };
+  const validISODate = s => { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false; const p = parse(s); return validDate(p.y, p.m, p.d); };
+  function isScaleWorkDay(job, date, st) {
+    const scale = scaleOf(job);
+    if (scale.type === '2x2') {
+      if (!validISODate(scale.anchor)) return false;
+      const r = ((diffDays(scale.anchor, date) % 4) + 4) % 4;
+      return r === 0 || r === 1; // 2x2 trabalha também em feriado/fim de semana
+    }
+    const days = (job.sched && job.sched.days) || [];
+    return days.includes(dow(date)) && !holidays(parse(date).y, st)[date];
+  }
+  /* Datas de trabalho da competência ym pela escala (dia em que o turno começa). */
+  function scaleWorkDays(job, ym, st) {
+    const [y, m] = ym.split('-').map(Number), out = [];
+    for (let d = 1; d <= dim(y, m); d++) {
+      const date = iso(y, m, d);
+      if (job.admission && date < job.admission) continue;
+      if (isScaleWorkDay(job, date, st)) out.push(date);
+    }
+    return out;
+  }
+  /* Próximos dias de trabalho a partir de `from` (inclusive). */
+  function nextScaleWorkDays(job, from, count, st) {
+    const out = [];
+    for (let i = 0; i < 370 && out.length < (count || 4); i++) {
+      const date = addDays(from, i);
+      if (isScaleWorkDay(job, date, st)) out.push(date);
+    }
+    return out;
+  }
+
+  /* Adicional noturno urbano estimado da competência.
+     Premissas: 20% sobre o valor-hora; hora noturna reduzida (52min30s
+     reais = 1h paga); o intervalo é descontado proporcionalmente das
+     horas noturnas (não sabemos em que horário ele cai); faltas do mês
+     reduzem os dias; o turno conta no mês em que começa. */
+  function nightInfo(job, ym, st, hourly, adj) {
+    const sc = job.sched || {};
+    const raw = nightMinutes(sc.start, sc.end);
+    const dur = workedMinutes(sc.start, sc.end, 0) || 0;
+    const worked = workedMinutes(sc.start, sc.end, sc.brk) || 0;
+    const eff = dur > 0 ? raw * Math.min(worked, dur) / dur : 0; // intervalo proporcional
+    const allDays = scaleWorkDays(job, ym, st);
+    const faltas = Math.max(0, (adj && adj.faltas) || 0);
+    const days = Math.max(0, allDays.length - faltas);
+    const paidHours = eff / 52.5 * days;
+    const on = job.night !== false && eff > 0 && days > 0;
+    return {
+      on, days, scaleDays: allDays.length, dates: allDays,
+      minutesPerShift: raw, effectiveMinutes: Math.round(eff),
+      paidHoursPerShift: eff / 52.5, paidHours,
+      value: on ? Math.round(paidHours * (hourly || 0) * 0.2) : 0
+    };
+  }
+
   function cltDivisor(job) {
     if (job.divisor) return job.divisor;
-    const sc = job.sched || {}, daily = workedMinutes(sc.start, sc.end, sc.brk), days = (sc.days || []).length;
-    return daily != null && days ? Math.round(daily * days / 60 * 5) : 220; // 44 h/semana → 220
+    const sc = job.sched || {}, daily = workedMinutes(sc.start, sc.end, sc.brk);
+    if (daily == null) return 220;
+    // média semanal da escala × 5 (44 h/semana → 220; 2x2 de 12h c/ 1h de intervalo → 193)
+    const perWeek = scaleOf(job).type === '2x2' ? 3.5 : (sc.days || []).length;
+    return perWeek ? Math.round(daily * perWeek / 60 * 5) : 220;
   }
   const pctOrFixed = (x, base) => x.kind === 'pct' ? Math.round(base * (x.value || 0) / 100) : Math.round(x.value || 0);
 
@@ -332,6 +442,8 @@
     const proventos = [{ name: 'Salário base', value: sal }];
     if (faltas) proventos.push({ name: `Faltas (${adj.faltas} d)`, value: -faltas });
     adics.forEach(a => proventos.push(a));
+    const night = nightInfo(job, ym, st, hourly, adj);
+    if (night.value > 0) proventos.push({ name: `Adicional noturno (${night.paidHours.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}h)`, value: night.value });
     if (he50) proventos.push({ name: `Horas extras 50% (${adj.he50} h)`, value: he50 });
     if (he100) proventos.push({ name: `Horas extras 100% (${adj.he100} h)`, value: he100 });
     pos.forEach(x => proventos.push({ name: x.name || 'Ajuste', value: x.value }));
@@ -347,7 +459,7 @@
     const netComputed = gross - totalDed;
     const net = adj.realNet != null ? adj.realNet : netComputed;
     const adv = job.advance && job.advance.on ? Math.min(Math.round(sal * (job.advance.pct || 0) / 100), Math.max(net, 0)) : 0;
-    return { ym, proventos, gross, inss, irrf: ir.tax, irBase: ir.base, simplified: ir.simplified, deductions, totalDed, netComputed, net, usedReal: adj.realNet != null, advance: adv, salaryPay: net - adv, fgts: Math.round(gross * TAX.fgts), hourly: Math.round(hourly), divisor: cltDivisor(job), businessDays: countBusinessDays(ym, st) };
+    return { ym, proventos, gross, inss, irrf: ir.tax, irBase: ir.base, simplified: ir.simplified, deductions, totalDed, netComputed, net, usedReal: adj.realNet != null, advance: adv, salaryPay: net - adv, fgts: Math.round(gross * TAX.fgts), hourly: Math.round(hourly), divisor: cltDivisor(job), businessDays: countBusinessDays(ym, st), night, scaleDays: night.scaleDays };
   }
 
   /* 13º salário do ano: 1ª parcela sem descontos; 2ª com INSS e IRRF sobre o valor cheio */
@@ -360,13 +472,129 @@
       if (a.y > year) avos = 0;
       else if (a.y === year) avos = (12 - a.m + 1) - ((dim(a.y, a.m) - a.d + 1) >= 15 ? 0 : 1);
     }
-    const gross = Math.round((sal + sumAd) / 12 * avos);
+    // média do adicional noturno do ano entra no 13º (soma dos meses / 12)
+    const hourly13 = (sal + sumAd) / cltDivisor(job);
+    let nightYear = 0;
+    for (let m = 1; m <= 12; m++) nightYear += nightInfo(job, `${year}-${pad(m)}`, st, hourly13).value;
+    const nightAvg = Math.round(nightYear / 12);
+    const gross = Math.round((sal + sumAd) / 12 * avos) + nightAvg;
     const p1 = Math.round(gross / 2);
     const inss = calcInss(gross), ir = calcIrrf(gross, inss, job.dependents);
     const p2 = gross - inss - ir.tax - p1;
     const d = job.d13 || {};
     const a = d.p1 || { m: 11, d: 30 }, b = d.p2 || { m: 12, d: 20 };
-    return { year, avos, gross, p1, inss, irrf: ir.tax, p2, p1Date: fixedDate(year, a.m, a.d, 'prev', st), p2Date: fixedDate(year, b.m, b.d, 'prev', st) };
+    return { year, avos, gross, nightAvg, nightYear, p1, inss, irrf: ir.tax, p2, p1Date: fixedDate(year, a.m, a.d, 'prev', st), p2Date: fixedDate(year, b.m, b.d, 'prev', st) };
+  }
+
+
+  /* ---------- Rescisão (estimativa para planejamento) ----------
+     Premissas: remuneração = salário + adicionais + média do adicional
+     noturno dos últimos 12 meses; saldo = remuneração/30 × dias do mês;
+     aviso indenizado proporcional (30 + 3/ano completo, teto 90) é isento
+     de INSS/IRRF e projeta o contrato para avos de 13º e férias (no acordo,
+     paga metade do aviso e a projeção conta integral); férias + 1/3 sem
+     INSS/IRRF; 13º proporcional com INSS/IRRF próprios; FGTS estimado com
+     o salário atual desde a admissão (depósitos reais podem diferir). */
+  const addMonthsDate = (date, n) => { const p = parse(date); let y = p.y, m = p.m + n; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return iso(y, m, Math.min(p.d, dim(y, m))); };
+  /* avos entre start e end (inclusive): mês conta com 15+ dias no período */
+  function avosBetween(start, end) {
+    if (!validISODate(start) || !validISODate(end) || end < start) return 0;
+    let avos = 0, cur = start;
+    for (let i = 0; i < 24 && cur <= end; i++) {
+      const next = addMonthsDate(cur, 1);
+      const segEnd = addDays(next, -1) <= end ? addDays(next, -1) : end;
+      if (diffDays(cur, segEnd) + 1 >= 15) avos++;
+      cur = next;
+    }
+    return Math.min(avos, 12);
+  }
+  function rescission(job, opts, st) {
+    opts = opts || {};
+    const scenario = ['pedido', 'acordo'].includes(opts.scenario) ? opts.scenario : 'sem-justa-causa';
+    const exit = validISODate(opts.exitDate) ? opts.exitDate : today();
+    const admission = validISODate(opts.admission) ? opts.admission : (validISODate(job.admission) ? job.admission : '');
+    const notice = opts.notice || (scenario === 'pedido' ? 'trabalhado' : 'indenizado');
+    const sal = job.salary || 0;
+    const sumAd = (job.adicionais || []).filter(a => a.name).reduce((a, x) => a + pctOrFixed(x, sal), 0);
+    const hourly = (sal + sumAd) / cltDivisor(job);
+    // média do adicional noturno dos últimos 12 meses (ou desde a admissão)
+    const exitYm = ymOf(exit);
+    let nightSum = 0, nightMonths = 0;
+    for (let i = 11; i >= 0; i--) {
+      const ym = addMonth(exitYm, -i);
+      if (admission && ym < ymOf(admission)) continue;
+      nightSum += nightInfo(job, ym, st, hourly).value; nightMonths++;
+    }
+    const nightAvg = nightMonths ? Math.round(nightSum / nightMonths) : 0;
+    const remuneration = sal + sumAd + nightAvg;
+    const perDay = remuneration / 30;
+    // tempo de casa e aviso proporcional
+    let years = 0;
+    if (admission) while (addMonthsDate(admission, (years + 1) * 12) <= exit) years++;
+    const noticeDays = Math.min(90, 30 + 3 * years);
+    let noticePay = 0, noticeDiscount = 0, projectionDays = 0;
+    if (scenario !== 'pedido' && notice === 'indenizado') {
+      noticePay = Math.round(perDay * noticeDays * (scenario === 'acordo' ? 0.5 : 1));
+      projectionDays = noticeDays;
+    }
+    if (scenario === 'pedido' && notice === 'nao-cumprido' && opts.deductNotice !== false) {
+      noticeDiscount = Math.round(perDay * Math.min(30, noticeDays));
+    }
+    const projected = addDays(exit, projectionDays);
+    // saldo de salário
+    const ep = parse(exit);
+    const saldoDays = admission && ymOf(admission) === exitYm ? Math.max(0, ep.d - parse(admission).d + 1) : Math.min(ep.d, 30);
+    const saldo = Math.round(perDay * saldoDays);
+    const inssSaldo = calcInss(saldo), irSaldo = calcIrrf(saldo, inssSaldo, job.dependents).tax;
+    // 13º proporcional do ano da saída (com projeção do aviso)
+    const yearStart = iso(ep.y, 1, 1);
+    const start13 = admission && admission > yearStart ? admission : yearStart;
+    const end13 = projected > iso(ep.y, 12, 31) ? iso(ep.y, 12, 31) : projected;
+    const avos13 = avosBetween(start13, end13);
+    const decimo = Math.round(remuneration / 12 * avos13);
+    const inss13 = calcInss(decimo), ir13 = calcIrrf(decimo, inss13, job.dependents).tax;
+    // férias: proporcionais desde o último aniversário + vencidas, tudo + 1/3
+    let periodStart = admission || exit;
+    if (admission) { let a = admission; while (addMonthsDate(a, 12) <= exit) a = addMonthsDate(a, 12); periodStart = a; }
+    const avosFerias = admission ? avosBetween(periodStart, projected) : 0;
+    const feriasProp = Math.round(remuneration / 12 * avosFerias);
+    const vencidas = Math.max(0, Math.min(5, Math.round(opts.vacationPeriods || 0)));
+    const feriasVenc = Math.round(remuneration * vencidas);
+    const terco = Math.round((feriasProp + feriasVenc) / 3);
+    // FGTS estimado: depósitos mensais (salário atual) até o mês anterior + verbas da rescisão
+    let fgtsPrior = 0;
+    if (admission) {
+      let n = 0;
+      for (let ym = ymOf(admission); ym < exitYm && n < 700; ym = addMonth(ym, 1), n++) fgtsPrior += payroll(job, {}, ym, st).fgts;
+    }
+    const fgtsRescisao = Math.round((saldo + decimo + noticePay) * TAX.fgts);
+    const fgtsBalance = fgtsPrior + fgtsRescisao;
+    const multaPct = scenario === 'sem-justa-causa' ? 0.4 : scenario === 'acordo' ? 0.2 : 0;
+    const multa = Math.round(fgtsBalance * multaPct);
+    const fgtsWithdraw = scenario === 'sem-justa-causa' ? fgtsBalance + multa
+      : scenario === 'acordo' ? Math.round(fgtsBalance * 0.8) + multa : 0;
+    const companyPays = saldo + noticePay + decimo + feriasProp + feriasVenc + terco
+      - inssSaldo - irSaldo - inss13 - ir13 - noticeDiscount;
+    const lines = [
+      { label: `Saldo de salário (${saldoDays} dia${saldoDays === 1 ? '' : 's'})`, value: saldo },
+      noticePay ? { label: `Aviso prévio indenizado (${noticeDays} dias${scenario === 'acordo' ? ', metade no acordo' : ''})`, value: noticePay } : null,
+      { label: `13º proporcional (${avos13}/12)`, value: decimo },
+      { label: `Férias proporcionais (${avosFerias}/12)`, value: feriasProp },
+      feriasVenc ? { label: `Férias vencidas (${vencidas} período${vencidas > 1 ? 's' : ''})`, value: feriasVenc } : null,
+      { label: 'Terço de férias (1/3)', value: terco },
+      inssSaldo + inss13 ? { label: 'INSS (saldo + 13º)', value: -(inssSaldo + inss13) } : null,
+      irSaldo + ir13 ? { label: 'IRRF (saldo + 13º)', value: -(irSaldo + ir13) } : null,
+      noticeDiscount ? { label: 'Desconto do aviso não cumprido', value: -noticeDiscount } : null
+    ].filter(Boolean);
+    return {
+      scenario, exit, admission, notice, remuneration, nightAvg, years, noticeDays,
+      noticePay, noticeDiscount, projectionDays, projected, saldoDays, saldo,
+      avos13, decimo, inssSaldo, irSaldo, inss13, ir13,
+      avosFerias, feriasProp, feriasVenc, vencidas, terco,
+      fgtsPrior, fgtsRescisao, fgtsBalance, fgtsUnknown: !admission, multaPct, multa,
+      fgtsWithdraw, companyPays, total: companyPays + fgtsWithdraw,
+      seguroDesemprego: scenario === 'sem-justa-causa', lines
+    };
   }
 
   /* Pagamentos da CLT até o mês de hoje (sem projetar meses futuros); 13º a partir de 1º de novembro */
@@ -400,13 +628,15 @@
 
   /* ---------- Versão dos dados ---------- */
   function blank() {
-    return { v: CURRENT_VERSION, companies: [], entries: [], offs: {}, confirmed: {}, clt: [], cltMonths: {}, settings: { goal: 0, carnival: false, corpus: false, extra: [] } };
+    return { v: CURRENT_VERSION, companies: [], entries: [], offs: {}, confirmed: {}, received: {}, paidOn: {}, clt: [], cltMonths: {}, settings: { goal: 0, carnival: false, corpus: false, extra: [], hideValues: false } };
   }
   function migrate(data) {
     if (!data || typeof data !== 'object') return blank();
     const d = Object.assign(blank(), data);
     d.settings = Object.assign(blank().settings, data.settings || {});
     // v1 → v2: acrescenta o módulo CLT (vazio)
+    if (!d.received || typeof d.received !== 'object') d.received = {};
+    if (!d.paidOn || typeof d.paidOn !== 'object') d.paidOn = {};
     if (!Array.isArray(d.clt)) d.clt = [];
     if (!d.cltMonths || typeof d.cltMonths !== 'object') d.cltMonths = {};
     d.v = CURRENT_VERSION;
@@ -415,9 +645,9 @@
 
   const Core = {
     CURRENT_VERSION, pad, iso, parse, addDays, dow, dim, diffDays, today, validDate,
-    easter, holidays, dayInfo, rateFor, fmtBRL, fmtNum, parseMoney, lineAmount, entryTotal, workedMinutes, fmtHours,
-    TAX, calcInss, calcIrrf, ymOf, addMonth, isBusinessDay, prevBusinessDay, nextBusinessDay, nthBusinessDay, countBusinessDays, cltSalaryDate, cltAdvanceDate, benefitDate, cltDivisor, payroll, thirteenth, cltPayments, cltGroups,
-    weekEnd, fortnightEnd, monthEnd, payDate, periodGaps, defaultPeriods, groupEntries, composition, parseImport, blank, migrate
+    easter, holidays, dayInfo, rateFor, fmtBRL, fmtNum, parseMoney, lineAmount, entryTotal, workedMinutes, fmtHours, nightMinutes,
+    TAX, calcInss, calcIrrf, ymOf, addMonth, isBusinessDay, prevBusinessDay, nextBusinessDay, nthBusinessDay, countBusinessDays, cltSalaryDate, cltAdvanceDate, benefitDate, scaleOf, isScaleWorkDay, scaleWorkDays, nextScaleWorkDays, nightInfo, cltDivisor, payroll, thirteenth, rescission, avosBetween, cltPayments, cltGroups,
+    weekEnd, fortnightEnd, monthEnd, payDate, periodGaps, defaultPeriods, groupEntries, composition, parseImport, fortnightInfo, blank, migrate
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = Core; else root.Core = Core;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -14,18 +14,32 @@
   const KIND_LABEL = { fixed: 'Valor fixo', unit: 'Por unidade', discount: 'Desconto' };
 
   /* ---------- estado ---------- */
+  let corruptWarn = false;
   let S = load();
   function load() {
-    try { const r = localStorage.getItem(KEY); if (r) return C.migrate(JSON.parse(r)); } catch (e) { /* sem storage */ }
-    return C.blank();
+    let r = null;
+    try { r = localStorage.getItem(KEY); } catch (e) { /* sem storage */ }
+    if (!r) return C.blank();
+    try {
+      const data = JSON.parse(r);
+      if (!data || typeof data !== 'object' || !Array.isArray(data.companies) || !Array.isArray(data.entries)) throw new Error('formato inválido');
+      return C.migrate(data);
+    } catch (e) {
+      // preserva o conteúdo bruto antes de abrir vazio, para não perder o que restou
+      try { localStorage.setItem(KEY + '.corrompido', r); } catch (_) { /* ok */ }
+      corruptWarn = true;
+      return C.blank();
+    }
   }
+  const snapshot = () => JSON.stringify(S);
+  const applyHide = () => document.body.classList.toggle('hide-values', !!(S.settings && S.settings.hideValues));
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não foi possível salvar neste navegador'); }
   }
   const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   const comp = id => S.companies.find(c => c.id === id);
   const todayStr = () => C.today();
-  const ui = { tab: 'home', cal: null, payTab: 'next', cmp: 'month', draft: null, offMode: false, lastCompany: null, hoursMonths: 2, cltId: null, cltYm: null, selMode: false, sel: new Set() };
+  const ui = { tab: 'home', cal: null, payTab: 'next', cmp: 'month', draft: null, offMode: false, lastCompany: null, hoursMonths: 2, cltId: null, cltYm: null, cltMonthsShown: 6, selMode: false, sel: new Set() };
 
   /* ---------- utilitários de DOM ---------- */
   function h(tag, props, ...kids) {
@@ -52,7 +66,11 @@
     biz: '<path d="M4 21V8l8-5 8 5v13"/><path d="M9 21v-6h6v6"/><path d="M9 11h.01M15 11h.01"/>',
     chev: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', repeat: '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
-    pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/>', work: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18"/>', moon: '<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>'
+    pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeoff: '<path d="M4 4l16 16"/><path d="M9.9 6.2A9.6 9.6 0 0112 6c6 0 9.5 6 9.5 6a17.6 17.6 0 01-3.3 3.7M6.6 7.4A16.9 16.9 0 002.5 12S6 18 12 18c1.2 0 2.3-.2 3.3-.6"/>',
+    share: '<path d="M12 3v13"/><path d="M7.5 7.5L12 3l4.5 4.5"/><path d="M5 13v7a1.5 1.5 0 001.5 1.5h11A1.5 1.5 0 0019 20v-7"/>',
+    gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/>', work: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18"/>', moon: '<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>'
   };
   const icon = n => h('span', { html: `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`, style: 'display:inline-flex' });
 
@@ -61,13 +79,20 @@
   const dhead = (nm, color, right) => h('div', { class: 'dhead', style: `--c:${color || '#999'}` }, h('div', { class: 'row' }, mono(nm, color, 'md'), h('b', { style: 'font-size:17px' }, nm)), right);
 
   let toastT;
-  function toast(msg) {
+  function toast(msg, opts) {
+    opts = opts || {};
     document.querySelectorAll('.toast').forEach(t => t.remove());
-    const okMsg = /^(Lançado|Atualizado|Pagamento confirmado|Benefício confirmado|Empresa salva|Ordem salva|Confirmação desfeita)/.test(msg);
+    const okMsg = /^(Lançado|Atualizado|Pagamento confirmado|Benefício confirmado|Empresa salva|Ordem salva|Confirmação desfeita|Lançamento excluído|Desfeito)/.test(msg);
     if (okMsg && navigator.vibrate) { try { navigator.vibrate(12); } catch (_) { /* ok */ } }
-    const t = h('div', { class: 'toast', role: 'status' }, okMsg ? h('span', { class: 'tk' }, icon('check')) : null, msg);
+    const t = h('div', { class: 'toast', role: 'status' }, okMsg ? h('span', { class: 'tk' }, icon('check')) : null, h('span', { class: 'tmsg' }, msg));
+    if (opts.undo) {
+      const snap = opts.undo;
+      t.append(h('button', { class: 'tundo', type: 'button', onclick: () => {
+        S = C.migrate(JSON.parse(snap)); ui.draft = null; save(); applyHide(); render(); toast('Desfeito');
+      } }, 'Desfazer'));
+    }
     document.body.append(t);
-    clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 2600);
+    clearTimeout(toastT); toastT = setTimeout(() => t.remove(), opts.undo ? 6000 : (opts.long ? 6000 : 2600));
   }
 
 
@@ -129,23 +154,50 @@
   }
 
   /* folha (bottom sheet) */
-  let sheetEl = null, sheetOnClose = null;
+  let sheetEl = null, sheetOnClose = null, sheetPushed = false, suppressPop = false;
   function openSheet(title, body, onClose) {
-    closeSheet(true);
+    closeSheet(true, false, true);
     sheetOnClose = onClose || null;
     const scrim = h('div', { class: 'scrim', onclick: () => closeSheet() });
-    const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      h('div', { class: 'grab' }),
-      h('div', { class: 'head' }, h('h2', null, title), h('button', { class: 'icon-btn', 'aria-label': 'Fechar', onclick: () => closeSheet() }, icon('x'))),
-      body);
+    const grab = h('div', { class: 'grab' });
+    const head = h('div', { class: 'head' }, h('h2', null, title), h('button', { class: 'icon-btn', 'aria-label': 'Fechar', onclick: () => closeSheet() }, icon('x')));
+    const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, grab, head, body);
+    // arrastar para baixo pelo puxador/cabeçalho fecha a folha
+    let dragY = null;
+    const dragStart = e => { if (e.target.closest('button')) return; dragY = e.clientY; sheet.style.transition = 'none'; };
+    const dragMove = e => {
+      if (dragY == null) return;
+      const dy = Math.max(0, e.clientY - dragY);
+      sheet.style.transform = `translate(-50%, ${dy}px)`;
+      scrim.style.opacity = String(Math.max(0.25, 1 - dy / 320));
+    };
+    const dragEnd = e => {
+      if (dragY == null) return;
+      const dy = e.clientY - dragY; dragY = null;
+      sheet.style.transition = ''; sheet.style.transform = ''; scrim.style.opacity = '';
+      if (dy > 90) closeSheet();
+    };
+    [grab, head].forEach(el => {
+      el.addEventListener('pointerdown', dragStart);
+      el.addEventListener('pointermove', dragMove);
+      el.addEventListener('pointerup', dragEnd);
+      el.addEventListener('pointercancel', dragEnd);
+    });
     document.body.append(scrim, sheet);
     sheetEl = [scrim, sheet];
+    if (!sheetPushed) {
+      try { history.pushState({ diariasSheet: 1 }, ''); sheetPushed = true; } catch (_) { /* file:// etc. */ }
+    }
     return sheet;
   }
-  function closeSheet(silent) {
+  function closeSheet(silent, fromPop, keepHistory) {
     if (!sheetEl) return;
     sheetEl.forEach(e => e.remove()); sheetEl = null;
     const cb = sheetOnClose; sheetOnClose = null;
+    if (sheetPushed && !fromPop && !keepHistory) {
+      sheetPushed = false; suppressPop = true;
+      try { history.back(); } catch (_) { suppressPop = false; }
+    }
     if (!silent && cb) cb();
     if (!silent) render();
   }
@@ -204,7 +256,7 @@
   function recalc(d) {
     const c = comp(d.companyId); if (!c) return;
     if (!d.baseTouched) d.base = C.rateFor(c, d.date, S.settings);
-    if (!d.payCustom) d.payDate = C.payDate(c.pay, d.date) || d.date;
+    if (!d.payCustom) d.payDate = C.payDate(c.pay, d.date, S.settings) || d.date;
     if (!d.timeTouched) { const sc = c.sched || {}; d.start = sc.start || ''; d.end = sc.end || ''; d.brk = sc.brk || 0; }
   }
   function draftFromEntry(e) {
@@ -231,12 +283,13 @@
     if (!d.payDate) { toast('Informe a data de pagamento'); return false; }
     const ent = Object.assign({ id: d.id || uid(), companyId: d.companyId, date: d.date, payDate: d.payDate, payCustom: !!d.payCustom, note: d.note || '' }, draftEntry(d));
     if (entryTotal(ent) === 0) { toast('Informe a diária ou algum valor'); return false; }
+    const snap = snapshot();
     const i = S.entries.findIndex(e => e.id === ent.id);
     if (i >= 0) S.entries[i] = ent; else S.entries.push(ent);
     delete S.offs[ent.date];
     ui.lastCompany = ent.companyId;
     save(); const tc = document.querySelector('.card.tinted'); if (tc) { tc.classList.remove('saved'); void tc.offsetWidth; tc.classList.add('saved'); }
-    toast(`${i >= 0 ? 'Atualizado' : 'Lançado'}: ${money(entryTotal(ent))}`);
+    toast(`${i >= 0 ? 'Atualizado' : 'Lançado'}: ${money(entryTotal(ent))}`, { undo: snap });
     return true;
   }
   const entriesOn = date => S.entries.filter(e => e.date === date);
@@ -278,7 +331,7 @@
       const c = company();
       // empresa
       const chipBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'Empresa. Segure e arraste para mudar a ordem' }, S.companies.map(x =>
-        h('button', { class: 'chip', type: 'button', 'data-id': x.id, style: `--c:${x.color}`, 'aria-pressed': String(x.id === d.companyId), title: x.name, onclick: () => { if (x.id === d.companyId) return; d.companyId = x.id; applyCompany(d, false); build(); } }, h('i', { style: `background:${x.color}` }), h('span', { class: 'cn' }, x.name))));
+        h('button', { class: 'chip', type: 'button', 'data-id': x.id, style: `--c:${x.color}`, 'aria-pressed': String(x.id === d.companyId), title: x.name, onclick: () => { if (x.id === d.companyId) return; d.companyId = x.id; d.dupOk = false; applyCompany(d, false); build(); } }, h('i', { style: `background:${x.color}` }), h('span', { class: 'cn' }, x.name))));
       sortable(chipBox, reorderCompanies); root.append(chipBox);
       dayLine = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' });
       root.append(dayLine);
@@ -320,7 +373,7 @@
       const dateIn = h('input', { type: 'date', value: d.date, 'aria-label': 'Data' });
       dateIn.addEventListener('change', () => {
         if (!dateIn.value) return;
-        d.date = dateIn.value; d.dateTouched = true; recalc(d); build();
+        d.date = dateIn.value; d.dateTouched = true; d.dupOk = false; recalc(d); build();
       });
       const payIn = h('input', { type: 'date', value: d.payDate || '', 'aria-label': 'Data de pagamento' });
       payIn.addEventListener('change', () => { if (!payIn.value) return; d.payDate = payIn.value; d.payCustom = true; build(); });
@@ -348,10 +401,20 @@
       root.append(det);
       { const m0 = C.workedMinutes(d.start, d.end, d.brk); hoursPill.textContent = m0 == null ? 'Sem horário neste dia' : `${C.fmtHours(m0)} trabalhadas`; }
       // ações
-      const acts = h('div', { class: 'row', style: 'gap:10px' });
+      const acts = h('div', { class: 'row sheet-actions', style: 'gap:10px' });
       if (o.onDelete) acts.append(h('div', { style: 'flex:1' }, twoStep('Excluir', 'Toque de novo para excluir', o.onDelete)));
       else if (o.onOff) acts.append(h('button', { class: 'btn', type: 'button', style: 'flex:1', onclick: o.onOff, id: 'offBtn' }, o.offLabel ? o.offLabel() : 'Folga'));
-      acts.append(h('button', { class: 'btn pri', type: 'button', style: 'flex:2', onclick: () => o.onSave(d) }, o.saveLabel || 'Salvar'));
+      const saveBtn = h('button', { class: 'btn pri', type: 'button', style: 'flex:2', onclick: () => {
+        const dup = S.entries.some(e => e.companyId === d.companyId && e.date === d.date && e.id !== d.id);
+        if (dup && !d.dupOk) {
+          d.dupOk = true;
+          saveBtn.textContent = 'Lançar mesmo assim';
+          toast('Você já lançou essa empresa nesse dia', { long: true });
+          return;
+        }
+        o.onSave(d);
+      } }, d.dupOk ? 'Lançar mesmo assim' : (o.saveLabel || 'Salvar'));
+      acts.append(saveBtn);
       root.append(acts);
       refresh();
     }
@@ -364,9 +427,12 @@
     const wrap = h('div', { class: 'view' });
     const t = todayStr(), p = C.parse(t);
     const mTot = monthEntries(p.y, p.m).reduce((s, e) => s + entryTotal(e), 0) + jobs().reduce((s, j) => s + ((!j.trackFrom || j.trackFrom <= C.ymOf(t)) ? Math.max(0, payrollOf(j, C.ymOf(t)).net) : 0), 0);
+    const eyeBtn = h('button', { class: 'icon-btn eye-btn', 'aria-label': S.settings.hideValues ? 'Mostrar valores' : 'Ocultar valores', 'aria-pressed': String(!!S.settings.hideValues),
+      onclick: () => { S.settings.hideValues = !S.settings.hideValues; save(); applyHide(); render(); } }, icon(S.settings.hideValues ? 'eyeoff' : 'eye'));
     wrap.append(h('div', { class: 'row between topbar' },
       h('div', { class: 'greetbox' }, h('div', { class: 'greet' }, greeting()), h('h1', null, h('small', null, `${cap(DOWFULL[C.dow(t)])}`), `${p.d} de ${MONTHS[p.m - 1]}`), h('div', { class: 'greet2' }, greetSub(t))),
-      S.companies.length ? h('button', { class: 'mpill', 'aria-label': `Total de ${MONTHS[p.m - 1]}: ${money(mTot)}. Abrir calendário`, onclick: () => { ui.tab = 'cal'; render(); } }, h('span', { class: 'xs b' }, MON3[p.m - 1].toUpperCase()), h('b', { class: 'num' }, money(mTot))) : null));
+      h('div', { class: 'row', style: 'gap:8px;align-items:flex-start' }, eyeBtn,
+        S.companies.length ? h('button', { class: 'mpill', 'aria-label': `Total de ${MONTHS[p.m - 1]}: ${money(mTot)}. Abrir calendário`, onclick: () => { ui.tab = 'cal'; render(); } }, h('span', { class: 'xs b' }, MON3[p.m - 1].toUpperCase()), h('b', { class: 'num' }, money(mTot))) : null)));
     if (!S.companies.length) {
       wrap.append(h('div', { class: 'card empty' }, h('b', null, 'Cadastre sua primeira empresa'), 'Defina o nome, a cor e o valor da diária para começar a lançar.',
         h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn pri', onclick: () => { ui.tab = 'biz'; render(); setTimeout(() => openCompany(null), 50); } }, icon('plus'), 'Adicionar empresa'))));
@@ -386,6 +452,7 @@
     card.append(form);
     const bk = backupBanner(), rp = repeatBar();
     if (bk) wrap.append(bk);
+    wrap.append(statusCard());
     if (rp) wrap.append(rp);
     wrap.append(card, summaryCard());
     return wrap;
@@ -423,17 +490,18 @@
     const names = list.map(e => comp(e.companyId).name).join(' + ');
     const when = prev === C.addDays(t, -1) ? 'ontem' : fmtShort(prev);
     return h('button', { class: 'repeat', onclick: () => {
+      const snap = snapshot();
       let sum = 0;
       for (const e of list) {
         const c = comp(e.companyId);
         const ne = JSON.parse(JSON.stringify(e));
         ne.id = uid(); ne.date = t;
         if (e.base === C.rateFor(c, e.date, S.settings)) ne.base = C.rateFor(c, t, S.settings);
-        if (!ne.payCustom) ne.payDate = C.payDate(c.pay, t) || t;
+        if (!ne.payCustom) ne.payDate = C.payDate(c.pay, t, S.settings) || t;
         S.entries.push(ne); sum += entryTotal(ne);
       }
       delete S.offs[t]; ui.draft = null; save();
-      toast(`Lançado: ${money(sum)}`);
+      toast(`Lançado: ${money(sum)}`, { undo: snap });
       render();
     } }, icon('repeat'), h('span', null, h('b', null, `Repetir ${when}`), h('small', null, names)));
   }
@@ -457,16 +525,16 @@
 
   function monthEntries(y, m) { const k = `${y}-${pad(m)}`; return S.entries.filter(e => monthKey(e.date) === k); }
 
-  function summaryCard() {
-    const t = todayStr(), p = C.parse(t);
-    const gs = groups().filter(g => !g.ben); // benefícios não são dinheiro na conta: ficam fora do resumo
+  /* Card de status no topo da Home: a confirmar/próximo pagamento + quinzena atual */
+  function statusCard() {
+    const t = todayStr();
+    const gs = groups().filter(g => !g.ben);
     const confirmar = gs.filter(g => g.status === 'confirmar');
     const agendado = gs.filter(g => g.status === 'agendado');
-    const card = h('section', { class: 'card stack' });
-    // próximo pagamento
+    const card = h('section', { class: 'card stack statuscard' });
     let nxt;
     if (confirmar.length) {
-      const sum = confirmar.reduce((s, g) => s + g.total, 0);
+      const sum = confirmar.reduce((a, g) => a + g.total, 0);
       nxt = h('button', { class: 'next', onclick: () => { ui.tab = 'pay'; ui.payTab = 'next'; render(); } },
         h('div', null, h('div', { class: 'xs b', style: 'color:var(--warn)' }, 'A CONFIRMAR'), h('div', { class: 'v num' }, money(sum)), h('div', { class: 'sm mut' }, `${confirmar.length} pagamento${confirmar.length > 1 ? 's' : ''} já na data`)),
         h('span', { class: 'pill warn' }, 'Conferir'));
@@ -479,6 +547,25 @@
       nxt = h('div', { class: 'next' }, h('div', null, h('div', { class: 'xs b mut' }, 'PRÓXIMO PAGAMENTO'), h('div', { class: 'sm mut', style: 'margin-top:4px' }, 'Nada pendente. Lance um dia para ver aqui.')));
     }
     card.append(nxt);
+    // quinzena atual
+    const f = C.fortnightInfo(S.entries, t, S.settings, S.offs);
+    const p = C.parse(t);
+    const related = gs.filter(g => g.status !== 'recebido' && !g.clt && g.entries.some(e => e.date >= f.start && e.date <= f.end))
+      .sort((a, b) => a.payDate < b.payDate ? -1 : 1)[0];
+    const relComp = related ? comp(related.companyId) : null;
+    card.append(h('div', { class: 'quinzena' },
+      h('div', { class: 'qhead' },
+        h('div', { class: 'xs b mut qlabel' }, `QUINZENA ${fmtDM(f.start)} – ${fmtDM(f.end)}`),
+        related ? h('span', { class: 'pill pri qpill', title: relComp ? relComp.name : '' }, `recebe ${fmtShort(related.payDate)}${relComp ? ' · ' + relComp.name : ''}`) : null),
+      h('div', { class: 'qrow' },
+        h('div', { class: 'qmain' }, h('div', { class: 'qtotal num' }, money(f.total)), h('div', { class: 'sm mut qsub' }, f.days ? `${f.days} dia${f.days > 1 ? 's' : ''} lançado${f.days > 1 ? 's' : ''} · média ${money(f.avg)}/dia` : 'Nada lançado nesta quinzena ainda')),
+        f.days && f.remaining ? h('div', { class: 'qproj' }, h('div', { class: 'xs mut' }, 'PROJEÇÃO'), h('b', { class: 'num' }, money(f.projection)), h('div', { class: 'xs mut qproj-sub' }, `estimativa · ${f.remaining} dia${f.remaining > 1 ? 's' : ''} útil${f.remaining > 1 ? 'eis' : ''} restante${f.remaining > 1 ? 's' : ''}`)) : null)));
+    return card;
+  }
+
+  function summaryCard() {
+    const t = todayStr(), p = C.parse(t);
+    const card = h('section', { class: 'card stack' });
     // donut do mês
     const ents = monthEntries(p.y, p.m);
     const per = S.companies.map(c => ({ c, total: ents.filter(e => e.companyId === c.id).reduce((s, e) => s + entryTotal(e), 0) })).filter(x => x.total > 0);
@@ -511,7 +598,13 @@
       card.append(h('div', { class: 'goalbar' },
         h('div', { class: 'row between' }, h('b', null, 'Meta do mês'), pct >= 100 ? h('span', { class: 'pill ok goalok' }, icon('check'), 'Meta batida') : h('span', { class: 'num b' }, `${pct}%`)),
         h('div', { class: 'gtrack', role: 'progressbar', 'aria-valuenow': Math.min(pct, 100), 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span', { style: `width:${Math.min(100, pct)}%` })),
-        h('div', { class: 'xs mut' }, left > 0 ? `Faltam ${money(left)} · ${dleft ? `${dleft} dia${dleft > 1 ? 's' : ''} até o fim do mês` : 'último dia do mês'}` : `Meta batida! ${money(-left)} acima`)));
+        h('div', { class: 'xs mut' }, (() => {
+          if (left <= 0) return `Meta batida! ${money(-left)} acima`;
+          const mdays = new Set(ents.map(e => e.date)).size;
+          const mavg = mdays ? ents.reduce((a, e) => a + entryTotal(e), 0) / mdays : 0;
+          const need = mavg > 0 ? Math.ceil(left / mavg) : 0;
+          return `Faltam ${money(left)}${need ? ` ≈ ${need} dia${need > 1 ? 's' : ''} de trabalho no seu ritmo` : ''} · ${dleft ? `${dleft} dia${dleft > 1 ? 's' : ''} até o fim do mês` : 'último dia do mês'}`;
+        })())));
     }
     card.append(h('div', { class: 'donutwrap' }, h('div', { class: 'donut' }, svg, ctr), legend));
     return card;
@@ -543,10 +636,10 @@
       const ids = [...new Set(es.map(e => e.companyId))], cols = ids.map(id => (comp(id) ? comp(id).color : '#999'));
       const n = cols.length;
       const edge = n ? (n === 1 ? `linear-gradient(${cols[0]},${cols[0]})` : `linear-gradient(90deg, ${cols.map((c, k) => `${c} ${(k * 100 / n).toFixed(1)}% ${((k + 1) * 100 / n).toFixed(1)}%`).join(', ')})`) : '';
-      const tint = c => `color-mix(in srgb, ${c} 14%, var(--soft))`;
+      const tint = c => `color-mix(in srgb, ${c} 10%, var(--soft))`;
       const fill = n === 1 ? `linear-gradient(${tint(cols[0])},${tint(cols[0])})` : n ? `linear-gradient(90deg, ${cols.map((c, k) => `${tint(c)} ${(k * 100 / n).toFixed(1)}% ${((k + 1) * 100 / n).toFixed(1)}%`).join(', ')})` : '';
       const ring = n && !isOff ? `${fill} padding-box, ${edge} border-box` : '';
-      const glow = n === 1 ? `0 0 9px 1px ${cols[0]}` : n === 2 ? `-4px 0 9px -1px ${cols[0]}, 4px 0 9px -1px ${cols[1]}` : n ? `-4px 0 9px -1px ${cols[0]}, 4px 0 9px -1px ${cols[n - 1]}, 0 4px 9px -1px ${cols[1]}` : '';
+      const glow = '';
       const cls = ['day', es.length ? 'has ring' : '', isOff ? 'off' : '', hm[s] ? 'hol' : '', s === t ? 'today' : ''].join(' ');
       const labelParts = [`${d} de ${MONTHS[m - 1]}`, hm[s] || '', es.length ? money(tot) : '', es.length ? ids.map(id => comp(id) ? comp(id).name : '').filter(Boolean).join(' e ') : '', isOff ? 'folga' : ''].filter(Boolean).join(', ');
       grid.append(h('button', { class: cls, 'aria-label': labelParts, title: hm[s] || '', style: ring ? `background:${ring};box-shadow:${glow}` : null, onclick: () => onDay(s) },
@@ -567,7 +660,7 @@
     const tool = h('section', { class: 'card stack' },
       ui.offMode ? h('div', { class: 'banner' }, 'Toque nos dias para marcar ou desmarcar folga.') : null,
       h('button', { class: 'btn block ' + (ui.offMode ? 'pri' : ''), onclick: () => { ui.offMode = !ui.offMode; render(); } }, ui.offMode ? 'Concluir folgas' : 'Marcar folgas em vários dias'),
-      S.companies.length > 1 ? h('div', { class: 'legend-row cos' }, S.companies.map(c => h('span', null, h('i', { style: `background:${c.color};box-shadow:0 0 6px ${c.color}` }), c.name))) : null,
+      S.companies.length > 1 ? h('div', { class: 'legend-row cos' }, S.companies.map(c => h('span', null, h('i', { style: `background:${c.color}` }), c.name))) : null,
       h('div', { class: 'legend-row' },
         h('span', null, h('i', { style: 'background:var(--soft);border:1px solid var(--line)' }), 'Lançado'),
         h('span', null, h('i', { style: 'background:var(--fill);border:1.5px dashed var(--mut)' }), 'Folga'),
@@ -593,7 +686,7 @@
     const body = entryForm(d, {
       saveLabel: entry ? 'Salvar alterações' : 'Salvar',
       onSave: dd => { if (saveDraft(dd)) afterEntryChange(dd.date); },
-      onDelete: entry ? () => { S.entries = S.entries.filter(e => e.id !== entry.id); save(); toast('Lançamento excluído'); afterEntryChange(entry.date); } : null,
+      onDelete: entry ? () => { const snap = snapshot(); S.entries = S.entries.filter(e => e.id !== entry.id); save(); toast('Lançamento excluído', { undo: snap }); afterEntryChange(entry.date); } : null,
       onOff: entry ? null : () => { if (toggleOff(date)) { toast(S.offs[date] ? 'Folga marcada' : 'Folga desmarcada'); closeSheet(); } },
       offLabel: () => S.offs[date] ? 'Desmarcar folga' : 'Folga'
     });
@@ -638,11 +731,11 @@
     const gs = groups();
     const t = todayStr(), tp = C.parse(t), mk = `${tp.y}-${pad(tp.m)}`;
     const cashG = gs.filter(g => !g.ben), benG = gs.filter(g => g.ben);
-    const receivedMonth = cashG.filter(g => g.status === 'recebido' && monthKey(paidDay(g)) === mk).reduce((s, g) => s + g.total, 0);
+    const receivedMonth = cashG.filter(g => g.status === 'recebido' && monthKey(paidDay(g)) === mk).reduce((s, g) => s + receivedOf(g), 0);
     const toReceive = cashG.filter(g => g.status !== 'recebido');
     const rec = toReceive.reduce((s, g) => s + g.total, 0);
     const conf = toReceive.filter(g => g.status === 'confirmar').reduce((s, g) => s + g.total, 0);
-    const benRecMonth = benG.filter(g => g.status === 'recebido' && monthKey(paidDay(g)) === mk).reduce((s, g) => s + g.total, 0);
+    const benRecMonth = benG.filter(g => g.status === 'recebido' && monthKey(paidDay(g)) === mk).reduce((s, g) => s + receivedOf(g), 0);
     const benPend = benG.filter(g => g.status !== 'recebido').reduce((s, g) => s + g.total, 0);
     wrap.append(h('h1', null, 'Pagamentos'));
     wrap.append(h('section', { class: 'card stack' }, h('div', { class: 'grid2' },
@@ -730,7 +823,7 @@
   function selTotal(list) {
     if (!ui.selMode) return null;
     const keys = new Set(list.map(g => g.key)); [...ui.sel].forEach(k => { if (!keys.has(k)) ui.sel.delete(k); });
-    const chosen = list.filter(g => ui.sel.has(g.key)), tot = chosen.reduce((a, g) => a + g.total, 0);
+    const chosen = list.filter(g => ui.sel.has(g.key)), tot = chosen.reduce((a, g) => a + (g.status === 'recebido' ? receivedOf(g) : g.total), 0);
     const all = list.every(g => ui.sel.has(g.key));
     return h('div', { class: 'selbar', role: 'status', 'aria-live': 'polite' },
       h('div', { class: 'grow' }, h('div', { class: 'xs b', style: 'opacity:.85' }, `${chosen.length} selecionado${chosen.length === 1 ? '' : 's'}`), h('div', { class: 'num b', style: 'font-size:20px;line-height:1.1' }, money(tot))),
@@ -756,32 +849,87 @@
           h('span', { class: 'mono', 'aria-hidden': 'true' }, g.ben ? '★' : initials(c.name)),
           h('span', { class: 'pinfo' },
             h('b', { class: 'pname' }, c.name),
-            h('span', { class: 'sm mut' }, g.clt ? `${g.ben ? 'Benefício · ' : ''}${g.label} · ${fmtDM(g.payDate)}` : `${fmtShort(g.payDate)} · ${days} dia${days > 1 ? 's' : ''}`)),
+            h('span', { class: 'sm mut' }, g.clt ? `${g.ben ? 'Benefício · ' : ''}${g.label} · ${fmtDM(g.payDate)}` : `${fmtShort(g.payDate)} · ${days} dia${days > 1 ? 's' : ''}`),
+            g.status === 'recebido' && receivedOf(g) !== g.total
+              ? h('span', { class: 'xs b', style: `color:${receivedOf(g) < g.total ? 'var(--warn)' : 'var(--ok)'}` },
+                  receivedOf(g) < g.total ? `faltou ${money(g.total - receivedOf(g))} de ${money(g.total)}` : `sobrou ${money(receivedOf(g) - g.total)} sobre ${money(g.total)}`)
+              : null),
           h('span', { class: 'pright' },
-            h('span', { class: 'amt num' }, money(g.total)),
+            h('span', { class: 'amt num' }, money(g.status === 'recebido' ? receivedOf(g) : g.total)),
             h('span', { class: 'wh ' + w.k }, h('i'), w.t))),
         g.status === 'confirmar' && !ui.selMode ? h('div', { class: 'go' }, h('button', { class: 'btn ok block', onclick: () => confirmGroup(g) }, icon('check'), g.ben ? 'Foi creditado' : 'Caiu na conta')) : null));
     longPress(card, g.key);
     return card;
   }
-  /* marca como recebido; se a empresa pagou antes da data prevista, guarda o dia em que caiu */
-  function markPaid(g) {
+  /* marca como recebido (valor real pode ser parcial/a menor); se pagou antes da data, guarda o dia */
+  function markPaid(g, amount) {
     S.confirmed[g.key] = g.total;
+    S.received = S.received || {};
+    S.received[g.key] = amount == null ? g.total : amount;
     S.paidOn = S.paidOn || {};
     if (g.payDate > todayStr()) S.paidOn[g.key] = todayStr(); else delete S.paidOn[g.key];
   }
-  function unmarkPaid(g) { delete S.confirmed[g.key]; if (S.paidOn) delete S.paidOn[g.key]; }
+  function unmarkPaid(g) { delete S.confirmed[g.key]; if (S.received) delete S.received[g.key]; if (S.paidOn) delete S.paidOn[g.key]; }
+  const receivedOf = g => (S.received && S.received[g.key] != null) ? S.received[g.key] : g.total;
   const paidDay = g => (S.paidOn && S.paidOn[g.key]) || g.payDate;
   function payActions(g) {
-    if (g.status === 'recebido') return h('div', { class: 'stack' },
-      S.paidOn && S.paidOn[g.key] ? h('div', { class: 'sm mut' }, `Recebido antes da data, em ${fmtLong(S.paidOn[g.key])}.`) : null,
-      h('button', { class: 'btn block', onclick: () => { unmarkPaid(g); save(); toast('Confirmação desfeita'); closeSheet(); } }, 'Desfazer confirmação'));
+    if (g.status === 'recebido') {
+      const rec = receivedOf(g), diff = rec - g.total;
+      return h('div', { class: 'stack' },
+        h('div', { class: 'sm mut' }, `Recebido: ${money(rec)}${diff ? (diff < 0 ? ` · faltou ${money(-diff)} do esperado (${money(g.total)})` : ` · sobrou ${money(diff)} sobre o esperado (${money(g.total)})`) : ''}`),
+        S.paidOn && S.paidOn[g.key] ? h('div', { class: 'sm mut' }, `Recebido antes da data, em ${fmtLong(S.paidOn[g.key])}.`) : null,
+        h('button', { class: 'btn block', onclick: () => { unmarkPaid(g); save(); toast('Confirmação desfeita'); closeSheet(); } }, 'Desfazer confirmação'));
+    }
     const early = g.status === 'agendado';
+    let amount = g.total;
     return h('div', { class: 'stack' },
       early ? h('div', { class: 'xs mut' }, 'A empresa pagou antes da data? Marque como recebido: o pagamento sai de "A receber" e vai para o histórico.') : null,
-      h('button', { class: 'btn ok block', onclick: () => { markPaid(g); save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado'); closeSheet(); } }, icon('check'), g.ben ? 'Foi creditado' : (early ? 'Já recebi (antes da data)' : 'Caiu na conta')));
+      h('div', { class: 'field' }, h('span', null, 'Recebi quanto (ajuste se veio a menor)'), moneyInput(g.total, v => { amount = v == null ? 0 : v; }, { label: 'Valor recebido' })),
+      h('button', { class: 'btn ok block', onclick: () => { const snap = snapshot(); markPaid(g, amount); save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado', { undo: snap }); closeSheet(); } }, icon('check'), g.ben ? 'Foi creditado' : (early ? 'Já recebi (antes da data)' : 'Caiu na conta')));
   }
-  function confirmGroup(g) { markPaid(g); save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado'); render(); }
+  function confirmGroup(g) { const snap = snapshot(); markPaid(g); save(); toast(g.ben ? 'Benefício confirmado' : 'Pagamento confirmado', { undo: snap }); render(); }
+
+  /* compartilhar a conferência do pagamento (texto pronto p/ WhatsApp etc.) */
+  async function shareOrCopy(text, title) {
+    if (navigator.share) {
+      try { await navigator.share({ title, text }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(text); toast('Conferência copiada'); return; } catch (_) { /* tenta o plano B */ }
+    const ta = h('textarea', { style: 'position:fixed;opacity:0' }); ta.value = text;
+    document.body.append(ta); ta.select();
+    try { document.execCommand('copy'); toast('Conferência copiada'); } catch (_) { toast('Não consegui copiar neste navegador'); }
+    ta.remove();
+  }
+  function sharePaymentText(g) {
+    const c = anyComp(g.companyId) || { name: '—' };
+    const lines = [`Conferência de pagamento — ${c.name}`];
+    if (g.clt) {
+      lines.push(g.label || 'Pagamento CLT');
+    } else {
+      const es = [...g.entries].sort((a, b) => a.date < b.date ? -1 : 1);
+      if (es.length) lines.push(`Período: ${fmtDM(es[0].date)} a ${fmtDM(es[es.length - 1].date)} (${es.length} dia${es.length > 1 ? 's' : ''})`);
+      es.forEach(e => {
+        const parts = [`${fmtDM(e.date)} (${DOW[C.dow(e.date)]}) — ${money(entryTotal(e))}`];
+        (e.lines || []).forEach(l => parts.push(`  ${l.kind === 'discount' ? '−' : '+'} ${l.name}${l.kind === 'unit' ? ` (${l.qty} × ${money(l.value)})` : ''}: ${money(Math.abs(C.lineAmount(l)))}`));
+        if (e.avulso) parts.push(`  ${e.avulso < 0 ? '−' : '+'} avulso: ${money(Math.abs(e.avulso))}`);
+        lines.push(...parts);
+      });
+      const comp_ = C.composition(g.entries);
+      lines.push(`Diárias: ${money(comp_.base)}`);
+      comp_.extras.forEach(x => lines.push(`${x.name}: ${money(x.total)}`));
+      comp_.discounts.forEach(x => lines.push(`${x.name}: − ${money(Math.abs(x.total))}`));
+      if (comp_.avulso) lines.push(`Avulsos: ${money(comp_.avulso)}`);
+    }
+    lines.push(`Total esperado: ${money(g.total)}`);
+    lines.push(`Data do pagamento: ${fmtDM(g.payDate)}/${g.payDate.slice(0, 4)}`);
+    if (g.status === 'recebido') {
+      const rec = receivedOf(g);
+      lines.push(`Recebido: ${money(rec)}${rec !== g.total ? (rec < g.total ? ` (faltou ${money(g.total - rec)})` : ` (sobrou ${money(rec - g.total)})`) : ''}`);
+    }
+    return lines.join('\n');
+  }
+  const shareBtn = g => h('button', { class: 'btn block', onclick: () => shareOrCopy(sharePaymentText(g), 'Conferência de pagamento') }, icon('share'), 'Compartilhar conferência');
 
   function openPayDetail(key) {
     const g = groups().find(x => x.key === key); if (!g) { closeSheet(); return; }
@@ -798,6 +946,7 @@
       dhead(c.name, c.color, h('span', { class: 'pill ' + (g.status === 'recebido' ? 'ok' : g.status === 'confirmar' ? 'warn' : '') }, g.status === 'recebido' ? 'Recebido' : g.status === 'confirmar' ? 'A confirmar' : 'Agendado')),
       h('div', { class: 'sm mut' }, `Pagamento em ${fmtLong(g.payDate)}`),
       payActions(g),
+      shareBtn(g),
       h('div', { class: 'card' }, h('table', { class: 'comp' }, h('tbody', null, rows))),
       h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:6px' }, 'Dias deste pagamento'), g.entries.map(e => h('button', { class: 'item', onclick: () => openEntry(e, e.date) }, h('span', { class: 'grow' }, h('b', null, fmtShort(e.date)), (timeLabel(e) || e.note) ? h('span', { class: 'sm mut' }, [timeLabel(e) ? `${timeLabel(e)} · ${C.fmtHours(entryMins(e))}` : '', e.note].filter(Boolean).join(' · ')) : null), h('b', { class: 'num' }, money(entryTotal(e))), icon('pen')))));
     openSheet('Detalhe do pagamento', body);
@@ -854,7 +1003,7 @@
   /* ---------- EMPRESAS ---------- */
   function viewBiz() {
     const wrap = h('div', { class: 'view' });
-    wrap.append(h('h1', null, 'Empresas'));
+    wrap.append(h('h1', null, 'Empresas e ajustes'));
     const list = h('section', { class: 'card' });
     if (!S.companies.length) list.append(h('div', { class: 'empty', style: 'padding:12px' }, h('b', null, 'Nenhuma empresa ainda'), 'Cadastre para começar a lançar.'));
     const rows = h('div', { class: 'sortlist' });
@@ -863,13 +1012,16 @@
       h('span', { class: 'grow' }, h('b', { class: 'pname' }, c.name),
         h('span', { class: 'chips2' },
           h('span', { class: 'mini' }, `${money(c.rates.wk || 0)} / dia`),
-          h('span', { class: 'mini' }, payShort(c.pay)),
+          h('span', { class: 'mini' }, payShort(c.pay) + adjustSuffix(c.pay)),
           c.sched && c.sched.start && c.sched.end ? h('span', { class: 'mini' }, `${c.sched.start}–${c.sched.end}`) : null)), icon('right'))));
     if (S.companies.length) { sortable(rows, reorderCompanies); list.append(rows); if (S.companies.length > 1) list.append(h('div', { class: 'xs mut', style: 'padding:8px 4px 0' }, 'Segure e arraste uma empresa para mudar a ordem.')); }
     list.append(h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => openCompany(null) }, icon('plus'), 'Nova empresa'));
     const goal = S.settings.goal;
     const rowBtn = (title, sub, fn) => h('button', { class: 'item', onclick: fn }, h('span', { class: 'grow' }, h('b', null, title), h('span', { class: 'sm mut' }, sub)), icon('right'));
     const more = h('section', { class: 'card' },
+      jobs().length
+        ? rowBtn('Emprego CLT', 'Ver holerite, benefícios e 13º', () => { ui.tab = 'clt'; render(); window.scrollTo(0, 0); })
+        : rowBtn('Emprego CLT', 'Cadastrar salário, INSS, IRRF e 13º', () => openCltJob(null)),
       rowBtn('Aparência', 'Cor do app e seu nome', openLook),
       rowBtn('Meta do mês', goal ? money(goal) : 'Opcional', openGoal),
       rowBtn('Feriados', 'Nacionais automáticos e extras', openHolidays),
@@ -899,10 +1051,11 @@
     }
     return '';
   }
+  const adjustSuffix = p => p && p.adjust === 'prev' ? ' · antecipa p/ dia útil' : p && p.adjust === 'next' ? ' · próximo dia útil' : '';
 
   function openCompany(existing) {
     const c = existing ? JSON.parse(JSON.stringify(existing)) : { id: uid(), name: '', color: COLORS[S.companies.length % COLORS.length], rates: { wk: 0, sat: 0, sun: 0, hol: null }, extras: [], pay: { type: 'eod', weekday: 5, days: 5, day: 5, period: 'day' }, goal: 0 };
-    c.pay = Object.assign({ weekday: 5, days: 5, day: 5, period: 'day', when: 'next' }, c.pay);
+    c.pay = Object.assign({ weekday: 5, days: 5, day: 5, period: 'day', when: 'next', adjust: 'none' }, c.pay);
     c.sched = Object.assign({ start: '', end: '', brk: 0 }, c.sched);
     const body = h('div', { class: 'stack' });
     function build() {
@@ -986,15 +1139,29 @@
       function prev() {
         if (pay.type === 'periods') {
           const t = C.parse(todayStr());
-          previewEl.textContent = (pay.periods || []).map(x => { const d = C.payDate(pay, C.iso(t.y, t.m, Math.min(Math.max(x.from, 1), C.dim(t.y, t.m)))); return `dia ${x.from} → ${d ? fmtDM(d) : '?'}`; }).join('  ·  ');
+          previewEl.textContent = (pay.periods || []).map(x => { const d = C.payDate(pay, C.iso(t.y, t.m, Math.min(Math.max(x.from, 1), C.dim(t.y, t.m))), S.settings); return `dia ${x.from} → ${d ? fmtDM(d) : '?'}`; }).join('  ·  ');
           previewEl.textContent = 'Ex. neste mês: ' + previewEl.textContent;
           return;
         }
-        const ex = todayStr(); const d = C.payDate(pay, ex); previewEl.textContent = `Ex.: trabalhando hoje → ${d ? fmtShort(d) : 'você escolhe'}`;
+        const ex = todayStr(); const d = C.payDate(pay, ex, S.settings); previewEl.textContent = `Ex.: trabalhando hoje → ${d ? fmtShort(d) : 'você escolhe'}`;
       }
-      body.append(h('div', { class: 'sub' }, h('h3', null, 'Quando você recebe'), typeSel, sub, previewEl)); prev();
+      const presetRow = !existing ? h('div', { class: 'presets' },
+        [['Quinzena · 1–15 → dia 20 · 16–fim → dia 6', () => { pay.type = 'periods'; pay.periods = C.defaultPeriods(); }],
+         ['Semanal no sábado', () => { pay.type = 'weekly'; pay.weekday = 6; pay.when = 'same'; }],
+         ['Paga no dia', () => { pay.type = 'eod'; }]].map(([label, apply]) =>
+          h('button', { class: 'preset', type: 'button', onclick: () => { apply(); build(); } }, label))) : null;
+      const adjustSel = ['biweekly', 'monthly', 'after', 'periods'].includes(pay.type)
+        ? field('Se cair em fim de semana ou feriado', (() => {
+            const sel = h('select', { 'aria-label': 'Ajuste para dia útil' },
+              [['none', 'Manter a data'], ['prev', 'Antecipar para o dia útil anterior'], ['next', 'Passar para o próximo dia útil']]
+                .map(([k, l]) => h('option', { value: k, selected: (pay.adjust || 'none') === k }, l)));
+            sel.addEventListener('change', () => { pay.adjust = sel.value; prev(); });
+            return sel;
+          })())
+        : null;
+      body.append(h('div', { class: 'sub' }, h('h3', null, 'Quando você recebe'), presetRow, typeSel, sub, adjustSel, previewEl)); prev();
       body.append(h('div', { class: 'field' }, h('span', null, 'Meta mensal desta empresa (opcional)'), moneyInput(c.goal, v => { c.goal = v || 0; }, { label: 'Meta' })));
-      const acts = h('div', { class: 'stack' }, h('button', { class: 'btn pri block', type: 'button', onclick: saveCompany }, 'Salvar empresa'));
+      const acts = h('div', { class: 'stack sheet-actions' }, h('button', { class: 'btn pri block', type: 'button', onclick: saveCompany }, 'Salvar empresa'));
       if (existing) {
         const n = S.entries.filter(e => e.companyId === c.id).length;
         acts.append(twoStep('Excluir empresa', `Excluir também ${n} lançamento${n === 1 ? '' : 's'}`, () => { S.entries = S.entries.filter(e => e.companyId !== c.id); S.companies = S.companies.filter(x => x.id !== c.id); ui.draft = null; save(); toast('Empresa excluída'); closeSheet(); }));
@@ -1020,7 +1187,7 @@
         // regra de pagamento mudou: acerta as datas dos lançamentos que seguem a regra e ainda não foram confirmados
         S.entries.forEach(e => {
           if (e.companyId !== c.id || e.payCustom || S.confirmed[`${e.companyId}|${e.payDate}`] != null) return;
-          const nd = C.payDate(c.pay, e.date);
+          const nd = C.payDate(c.pay, e.date, S.settings);
           if (nd && nd !== e.payDate) { e.payDate = nd; moved++; }
         });
       }
@@ -1119,7 +1286,7 @@
         const c = comp(r.companyId);
         if (r.off) { if (!entriesOn(r.date).length) S.offs[r.date] = true; n++; continue; }
         S.entries = S.entries.filter(e => !(e.companyId === r.companyId && e.date === r.date)); // substitui o mesmo dia/empresa
-        const pd = C.payDate(c.pay, r.date) || r.date;
+        const pd = C.payDate(c.pay, r.date, S.settings) || r.date;
         S.entries.push({ id: uid(), companyId: r.companyId, date: r.date, base: r.base, lines: [], avulso: r.avulso, payDate: pd, payCustom: false, note: '', start: (c.sched && c.sched.start) || '', end: (c.sched && c.sched.end) || '', brk: (c.sched && c.sched.brk) || 0 });
         delete S.offs[r.date]; n++;
       }
@@ -1150,14 +1317,23 @@
       rd.readAsText(f);
     });
     openSheet('Backup', h('div', { class: 'stack' },
-      h('button', { class: 'btn pri block', onclick: exportBackup }, 'Exportar backup (arquivo)'),
+      h('button', { class: 'btn pri block', onclick: exportBackup }, 'Exportar / compartilhar backup'),
       h('div', { class: 'hr' }),
       h('div', { class: 'sm mut' }, 'Para restaurar, escolha um arquivo exportado antes:'), file, out));
   }
-  function exportBackup() {
-    S.settings.lastBackup = todayStr(); save();
+  async function exportBackup() {
+    const name = `diarias-backup-${todayStr()}.json`;
     const blob = new Blob([JSON.stringify({ app: 'diarias', version: C.CURRENT_VERSION, exportedAt: new Date().toISOString(), data: S }, null, 2)], { type: 'application/json' });
-    const a = h('a', { href: URL.createObjectURL(blob), download: `diarias-backup-${todayStr()}.json` });
+    const file = typeof File !== 'undefined' ? new File([blob], name, { type: 'application/json' }) : null;
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'Backup do Diárias' });
+        S.settings.lastBackup = todayStr(); save(); toast('Backup compartilhado');
+        return;
+      } catch (e) { if (e && e.name === 'AbortError') return; /* senão, baixa o arquivo */ }
+    }
+    S.settings.lastBackup = todayStr(); save();
+    const a = h('a', { href: URL.createObjectURL(blob), download: name });
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast('Backup exportado');
   }
@@ -1173,6 +1349,20 @@
   const STATUS = { recebido: ['ok', 'Recebido'], confirmar: ['warn', 'A confirmar'], agendado: ['', 'Agendado'] };
   const statusPill = g => g ? h('span', { class: 'pill ' + STATUS[g.status][0] }, g.changed && g.status === 'confirmar' ? 'Valor mudou' : STATUS[g.status][1]) : null;
   const numVal = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
+  const fmtHoursDec = x => x.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'h';
+  /* resumo legível da escala: "5x2 · trabalha seg–sex · folga sáb e dom" / "2x2 (12h) · próximo trabalho sex, 25/12" */
+  function scaleSummary(j) {
+    const scale = C.scaleOf(j), sc = j.sched || {};
+    const horario = sc.start && sc.end ? ` · ${sc.start}–${sc.end}` : '';
+    if (scale.type === '2x2') {
+      const next = C.nextScaleWorkDays(j, todayStr(), 1, S.settings)[0];
+      return `Escala 2x2 (12h)${horario}` + (next ? ` · ${next === todayStr() ? 'trabalha hoje' : 'próximo trabalho ' + fmtShort(next)}` : ' · defina o 1º dia do ciclo');
+    }
+    const work = [1, 2, 3, 4, 5, 6, 0].filter(d => (sc.days || []).includes(d));
+    const off = [1, 2, 3, 4, 5, 6, 0].filter(d => !(sc.days || []).includes(d));
+    const names = ds => ds.map(d => DOW[d]).join(', ');
+    return `Escala ${work.length}x${off.length}${horario}` + (work.length ? ` · trabalha ${names(work)}` : '') + (off.length ? ` · folga ${names(off)}` : '');
+  }
 
   function holeriteTable(p) {
     const rows = [];
@@ -1194,6 +1384,10 @@
   function viewClt() {
     const wrap = h('div', { class: 'view' });
     wrap.append(h('h1', null, 'CLT'));
+    const curYear = C.parse(todayStr()).y;
+    if (curYear !== C.TAX.year) wrap.append(h('div', { class: 'banner', style: 'background:var(--warnbg);color:var(--warn)' },
+      h('b', null, `Tabelas de ${C.TAX.year}`),
+      h('div', { class: 'sm' }, `As tabelas de INSS e IRRF do app são de ${C.TAX.year} e podem estar desatualizadas em ${curYear}. Confira o holerite e use o “líquido real” se divergir.`)));
     if (!jobs().length) {
       wrap.append(h('div', { class: 'card empty' }, h('b', null, 'Cadastre seu emprego CLT'),
         'Informe salário, horário e regras de pagamento. O app calcula INSS, IRRF, FGTS, 13º e as datas de pagamento, e junta tudo com as suas diárias.',
@@ -1221,13 +1415,19 @@
           h('div', null, h('div', { class: 'cap' }, 'Descontos'), h('b', { class: 'num' }, money(p.totalDed))))),
       p.advance ? payRow(gAdv, 'Adiantamento', C.cltAdvanceDate(j, ym, S.settings), p.advance) : null,
       payRow(gSal, 'Salário', C.cltSalaryDate(j, ym, S.settings), p.salaryPay),
+      h('div', { class: 'sub' },
+        h('div', { class: 'sm b' }, scaleSummary(j)),
+        h('div', { class: 'xs mut' }, `${p.scaleDays} dia${p.scaleDays === 1 ? '' : 's'} de trabalho em ${MONTHS[+ym.slice(5) - 1]} pela escala` +
+          (p.night && p.night.value > 0 ? ` · adicional noturno estimado ${money(p.night.value)} (${fmtHoursDec(p.night.paidHours)} pagas)` : ''))),
       benefitsBlock(j, ym, all));
     const adj = adjOf(j.id, ym);
     const hasAdj = adj.he50 || adj.he100 || adj.faltas || (adj.extras || []).length || adj.realNet != null;
     const card2 = h('section', { class: 'card stack' },
       h('div', { class: 'row between' }, h('h2', null, 'Holerite de ' + MONTHS[+ym.slice(5) - 1]), hasAdj ? h('span', { class: 'pill pri' }, 'Ajustado') : null),
       holeriteTable(p),
-      h('div', { class: 'xs mut' }, `Estimativa com as tabelas de ${C.TAX.year}. Horas extras não incluem DSR. Se o valor do seu holerite for diferente, informe o líquido real em “Ajustar este mês”.`),
+      h('div', { class: 'xs mut' }, `Estimativa com as tabelas de ${C.TAX.year}. Horas extras não incluem DSR.` +
+        (p.night && p.night.value > 0 ? ' Adicional noturno: 20% sobre as horas entre 22h e 5h, com hora reduzida de 52min30s e intervalo descontado proporcionalmente.' : '') +
+        ' Se o valor do seu holerite for diferente, informe o líquido real em “Ajustar este mês”.'),
       h('button', { class: 'btn block', onclick: () => openCltMonth(j, ym) }, icon('pen'), 'Ajustar este mês (horas extras, faltas, líquido real)'));
     const y = C.parse(todayStr()).y, t13 = C.thirteenth(j, y, S.settings), fg = fgtsTotal(j);
     const row = (title, sub, fn) => h('button', { class: 'item', onclick: fn }, h('span', { class: 'grow' }, h('b', null, title), h('span', { class: 'sm mut' }, sub)), icon('right'));
@@ -1236,9 +1436,127 @@
       h('div', { class: 'item' }, h('span', { class: 'grow' }, h('b', null, 'FGTS acumulado (estimado)'), h('span', { class: 'sm mut' }, `8% ao mês desde ${j.admission ? fmtDM(j.admission) + '/' + j.admission.slice(0, 4) : ymLabel(j.trackFrom || cur)}`)), h('b', { class: 'num' }, money(fg))),
       row('Dados do emprego', `${j.name} · ${money(j.salary)}`, () => openCltJob(j)),
       row('Novo emprego CLT', 'Adicionar outra empresa', () => openCltJob(null)));
-    wrap.append(card1, card2, card3);
+    const rescRow = h('button', { class: 'resc-link', onclick: () => openRescission(j) },
+      h('span', { class: 'grow' }, h('b', null, 'Simular rescisão'),
+        h('span', { class: 'sm mut' }, 'Se pedir demissão ou for desligado, quanto daria (estimativa)')),
+      icon('right'));
+    wrap.append(card1, card2, cltMonthsCard(j, ym, all), card3, rescRow);
     return wrap;
   }
+  /* Holerites mês a mês (trackFrom → mês atual) + projeção dos próximos 3 meses */
+  function cltMonthsCard(j, ym, all) {
+    const cur = curYm(), from = j.trackFrom || cur;
+    const months = [];
+    for (let m = from; m <= cur; m = C.addMonth(m, 1)) months.push(m);
+    months.reverse();
+    const shown = months.slice(0, ui.cltMonthsShown || 6);
+    const card = h('section', { class: 'card stack' },
+      h('div', { class: 'row between' }, h('h2', null, 'Holerites mês a mês'),
+        h('span', { class: 'xs mut' }, `${months.length} ${months.length === 1 ? 'mês' : 'meses'}`)));
+    shown.forEach(m => {
+      const p = payrollOf(j, m);
+      const g = all.find(x => x.key === `clt:${j.id}:${m}:sal`);
+      card.append(h('button', { class: 'item month-row' + (m === ym ? ' sel' : ''), onclick: () => { ui.cltYm = m; render(); window.scrollTo(0, 0); } },
+        h('span', { class: 'grow' }, h('b', null, ymLabel(m)),
+          h('span', { class: 'sm mut' }, p.usedReal ? 'líquido informado' : 'líquido estimado')),
+        h('span', { class: 'rcol' }, h('b', { class: 'num' }, money(p.net)), statusPill(g))));
+    });
+    if (months.length > shown.length) card.append(h('button', { class: 'btn block', onclick: () => { ui.cltMonthsShown = (ui.cltMonthsShown || 6) + 6; render(); } }, 'Ver meses anteriores'));
+    // projeção: próximos 3 meses mantendo salário/escala/adicional (só estimativa)
+    card.append(h('div', { class: 'proj-head' }, h('span', { class: 'xs b mut' }, 'PROJEÇÃO · PRÓXIMOS 3 MESES'),
+      h('span', { class: 'xs mut' }, 'estimativa, sem ajustes')));
+    for (let i = 1; i <= 3; i++) {
+      const m = C.addMonth(cur, i);
+      const p = C.payroll(j, {}, m, S.settings);
+      card.append(h('div', { class: 'item proj-row' },
+        h('span', { class: 'grow' }, h('b', null, ymLabel(m)),
+          h('span', { class: 'sm mut' }, `bruto ${money(p.gross)} · descontos ${money(p.totalDed)}`)),
+        h('b', { class: 'num' }, money(p.net))));
+    }
+    return card;
+  }
+
+  /* Simulador de rescisão (discreto): estimativa para planejamento */
+  function openRescission(j) {
+    const st = {
+      scenario: 'sem-justa-causa', exitDate: todayStr(),
+      admission: j.admission || '', notice: 'indenizado',
+      deductNotice: true, vacationPeriods: 0
+    };
+    const body = h('div', { class: 'stack' });
+    function build() {
+      body.replaceChildren();
+      const sel = (key, opts, label, after) => {
+        const el = h('select', { 'aria-label': label }, opts.map(([k, l]) => h('option', { value: k, selected: st[key] === k }, l)));
+        el.addEventListener('change', () => { st[key] = el.value; if (after) after(); build(); });
+        return el;
+      };
+      const dateIn = (key, label) => {
+        const el = h('input', { type: 'date', value: st[key] || '', 'aria-label': label });
+        el.addEventListener('change', () => { st[key] = el.value; build(); });
+        return field(label, el);
+      };
+      body.append(h('div', { class: 'sm mut' }, `${j.name} · salário ${money(j.salary)}. Estimativa para planejamento — o cálculo oficial é o da empresa.`));
+      body.append(field('Cenário', sel('scenario', [
+        ['sem-justa-causa', 'Demissão sem justa causa'],
+        ['pedido', 'Pedido de demissão'],
+        ['acordo', 'Acordo (demissão consensual)']
+      ], 'Cenário', () => { st.notice = st.scenario === 'pedido' ? 'trabalhado' : 'indenizado'; })));
+      body.append(h('div', { class: 'grid2' }, dateIn('exitDate', 'Data de saída'), dateIn('admission', 'Admissão')));
+      if (!j.admission) body.append(h('div', { class: 'xs mut' }, 'A admissão não está no cadastro; informe aqui só para a simulação (não altera o cadastro).'));
+      if (st.scenario === 'pedido') {
+        body.append(field('Aviso prévio', sel('notice', [
+          ['trabalhado', 'Vou cumprir o aviso'],
+          ['dispensado', 'Empresa dispensou o cumprimento'],
+          ['nao-cumprido', 'Não vou cumprir o aviso']
+        ], 'Aviso prévio')));
+        if (st.notice === 'nao-cumprido') body.append(h('div', { class: 'row between' },
+          h('div', null, h('b', null, 'Descontar o aviso'), h('div', { class: 'xs mut' }, 'A empresa pode descontar até 30 dias')),
+          toggle(st.deductNotice, v => { st.deductNotice = v; build(); }, 'Descontar o aviso')));
+      } else {
+        body.append(field('Aviso prévio', sel('notice', [
+          ['indenizado', 'Indenizado (empresa paga sem trabalhar)'],
+          ['trabalhado', 'Trabalhado (cumpre o aviso)']
+        ], 'Aviso prévio')));
+      }
+      const vac = h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '5', value: String(st.vacationPeriods), 'aria-label': 'Férias vencidas' });
+      vac.addEventListener('input', () => { st.vacationPeriods = Math.max(0, Math.min(5, parseInt(vac.value, 10) || 0)); build(); });
+      body.append(field('Férias vencidas não tiradas (períodos)', vac));
+      if (!st.admission) {
+        body.append(h('div', { class: 'banner' }, 'Informe a data de admissão para calcular tempo de casa, férias, 13º e FGTS.'));
+        return;
+      }
+      const r = C.rescission(j, st, S.settings);
+      const rows = r.lines.map(l => h('tr', null, h('td', null, l.label),
+        h('td', { class: 'num' + (l.value < 0 ? ' neg' : '') }, l.value < 0 ? '− ' + money(-l.value) : money(l.value))));
+      rows.push(h('tr', { class: 'tot' }, h('td', null, 'A empresa paga'), h('td', { class: 'num' }, money(r.companyPays))));
+      body.append(h('div', { class: 'card' }, h('table', { class: 'comp' }, h('tbody', null, rows))));
+      const fgRows = [
+        h('tr', null, h('td', null, 'Saldo do FGTS (estimado)'), h('td', { class: 'num' }, money(r.fgtsBalance))),
+        r.multa ? h('tr', null, h('td', null, `Multa de ${Math.round(r.multaPct * 100)}%`), h('td', { class: 'num' }, money(r.multa))) : null,
+        h('tr', { class: 'tot' }, h('td', null, r.scenario === 'pedido' ? 'FGTS para sacar agora' : 'FGTS para sacar'),
+          h('td', { class: 'num' }, money(r.fgtsWithdraw)))
+      ].filter(Boolean);
+      body.append(h('div', { class: 'card' }, h('h3', { style: 'margin-bottom:6px' }, 'FGTS'),
+        h('table', { class: 'comp' }, h('tbody', null, fgRows)),
+        h('div', { class: 'xs mut', style: 'margin-top:8px' },
+          r.scenario === 'pedido' ? 'No pedido de demissão não há multa e o saldo não pode ser sacado agora (fica na conta do FGTS).'
+            : r.scenario === 'acordo' ? 'No acordo: multa de 20% e saque de até 80% dos depósitos.'
+            : 'Na demissão sem justa causa: multa de 40% e saque do saldo total.')));
+      body.append(h('div', { class: 'hero', style: `background:linear-gradient(135deg,color-mix(in srgb,${j.color} 80%,#0b1020),color-mix(in srgb,${j.color} 40%,#0b1020))` },
+        h('div', { class: 'cap' }, 'Na mão, no total (estimado)'),
+        h('div', { class: 'big num' }, money(r.total)),
+        h('div', { class: 'cap' }, `${money(r.companyPays)} da empresa + ${money(r.fgtsWithdraw)} do FGTS`)));
+      if (r.seguroDesemprego) body.append(h('div', { class: 'sm mut' }, 'Sem justa causa, também pode haver seguro-desemprego, conforme tempo de trabalho e regras do governo (não incluído no total).'));
+      body.append(h('div', { class: 'xs mut' },
+        `Premissas: remuneração de ${money(r.remuneration)} (salário + adicionais${r.nightAvg ? ' + média do adicional noturno ' + money(r.nightAvg) : ''}); ` +
+        `aviso de ${r.noticeDays} dias pelo tempo de casa (${r.years} ano${r.years === 1 ? '' : 's'}); aviso indenizado isento de INSS/IRRF e projeta o contrato para 13º e férias; ` +
+        'férias + 1/3 sem descontos; saldo do FGTS estimado com o salário atual desde a admissão — o saldo real pode diferir.'));
+    }
+    build();
+    openSheet('Simular rescisão', body);
+  }
+
   /* Benefícios do mês: valor, data de crédito e situação; ficam fora do líquido */
   function benefitsBlock(j, ym, all) {
     const bs = (j.benefits || []).filter(b => b.name && b.value > 0);
@@ -1301,6 +1619,7 @@
     openSheet(`13º salário ${year}`, h('div', { class: 'stack' },
       h('div', { class: 'card' }, h('table', { class: 'comp' }, h('tbody', null,
         h('tr', null, h('td', null, `Bruto (${t.avos}/12 avos)`), h('td', { class: 'num' }, money(t.gross))),
+        t.nightAvg ? h('tr', null, h('td', { class: 'xs mut' }, 'inclui média do adicional noturno'), h('td', { class: 'num xs mut' }, money(t.nightAvg))) : null,
         h('tr', null, h('td', null, 'INSS'), h('td', { class: 'num neg' }, '− ' + money(t.inss))),
         h('tr', null, h('td', null, 'IRRF'), h('td', { class: 'num neg' }, '− ' + money(t.irrf))),
         h('tr', { class: 'tot' }, h('td', null, 'Líquido total'), h('td', { class: 'num' }, money(t.p1 + t.p2)))))),
@@ -1321,13 +1640,14 @@
       body.append(h('div', { class: 'card' }, holeriteTable(p)));
       body.append(h('button', { class: 'btn block', onclick: () => { ui.cltId = j.id; ui.cltYm = g.ym; ui.tab = 'clt'; closeSheet(true); render(); window.scrollTo(0, 0); } }, 'Abrir mês na aba CLT'));
     } else openCltThirteenthInline(body, j, g.year);
-    body.append(payActions(g));
+    body.append(payActions(g), shareBtn(g));
     openSheet(g.ben ? 'Detalhe do benefício' : 'Detalhe do pagamento', body);
   }
   function openCltThirteenthInline(body, j, year) {
     const t = C.thirteenth(j, year, S.settings);
     body.append(h('div', { class: 'card' }, h('table', { class: 'comp' }, h('tbody', null,
       h('tr', null, h('td', null, `13º bruto (${t.avos}/12)`), h('td', { class: 'num' }, money(t.gross))),
+      t.nightAvg ? h('tr', null, h('td', { class: 'xs mut' }, 'inclui média do adicional noturno'), h('td', { class: 'num xs mut' }, money(t.nightAvg))) : null,
       h('tr', null, h('td', null, '1ª parcela'), h('td', { class: 'num' }, money(t.p1))),
       h('tr', null, h('td', null, 'INSS'), h('td', { class: 'num neg' }, '− ' + money(t.inss))),
       h('tr', null, h('td', null, 'IRRF'), h('td', { class: 'num neg' }, '− ' + money(t.irrf))),
@@ -1337,11 +1657,14 @@
   function openCltJob(existing) {
     const def = { id: uid(), name: '', color: COLORS[(S.companies.length + jobs().length) % COLORS.length], salary: 0, dependents: 0, admission: '', trackFrom: curYm(),
       sched: { start: '08:00', end: '17:00', brk: 60, days: [1, 2, 3, 4, 5] }, divisor: 0, payRule: { type: 'util', n: 5, day: 5, adjust: 'prev' },
-      advance: { on: false, day: 20, pct: 40, adjust: 'prev' }, d13: { p1: { m: 11, d: 30 }, p2: { m: 12, d: 20 } }, adicionais: [], benefits: [], vt: { on: false, cap: 0 }, health: 0, outros: [] };
+      advance: { on: false, day: 20, pct: 40, adjust: 'prev' }, d13: { p1: { m: 11, d: 30 }, p2: { m: 12, d: 20 } }, adicionais: [], benefits: [], vt: { on: false, cap: 0 }, health: 0, outros: [],
+      scale: { type: '5x2', anchor: '' }, night: true };
     const j = Object.assign(def, existing ? JSON.parse(JSON.stringify(existing)) : {});
     j.sched = Object.assign({ start: '', end: '', brk: 0, days: [] }, j.sched); j.payRule = Object.assign({ n: 5, day: 5, adjust: 'prev' }, j.payRule);
     j.advance = Object.assign({ day: 20, pct: 40, adjust: 'prev' }, j.advance); j.d13 = Object.assign({ p1: { m: 11, d: 30 }, p2: { m: 12, d: 20 } }, j.d13);
     j.vt = Object.assign({ on: false, cap: 0 }, j.vt);
+    j.scale = Object.assign({ type: '5x2', anchor: '' }, j.scale); // emprego antigo sem escala = 5x2
+    if (j.night == null) j.night = true;
     const body = h('div', { class: 'stack' });
     const numIn = (obj, key, min, max, label, step) => { const i = h('input', { type: 'number', inputmode: 'numeric', min: String(min), max: String(max), step: step || '1', value: String(obj[key] == null ? '' : obj[key]), 'aria-label': label }); i.addEventListener('input', () => { const v = parseFloat(i.value); obj[key] = isNaN(v) ? min : Math.min(max, Math.max(min, v)); }); return i; };
     const sel = (obj, key, opts, label, after) => { const s = h('select', { 'aria-label': label }, opts.map(([k, l]) => h('option', { value: k, selected: String(obj[key]) === String(k) }, l))); s.addEventListener('change', () => { obj[key] = isNaN(+s.value) || s.value === '' ? s.value : +s.value; if (after) after(); }); return s; };
@@ -1358,15 +1681,47 @@
         h('div', { class: 'grid2' }, field('Dependentes (IR)', numIn(j, 'dependents', 0, 20, 'Dependentes')), field('Admissão (opcional)', adm)),
         field('Acompanhar a partir de (mês)', trk),
         h('div', { class: 'xs mut' }, 'A admissão serve para o 13º proporcional e o FGTS. O app só gera pagamentos a partir do mês escolhido em “Acompanhar a partir de”.')));
-      // horário
-      const sIn = h('input', { type: 'time', value: j.sched.start, 'aria-label': 'Entrada' }); sIn.addEventListener('change', () => { j.sched.start = sIn.value; });
-      const eIn = h('input', { type: 'time', value: j.sched.end, 'aria-label': 'Saída' }); eIn.addEventListener('change', () => { j.sched.end = eIn.value; });
-      const days = h('div', { class: 'days7', role: 'group', 'aria-label': 'Dias de trabalho' }, ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((l, i) => h('button', { type: 'button', 'aria-label': DOWFULL[i], 'aria-pressed': String(j.sched.days.includes(i)), onclick: () => { const k = j.sched.days.indexOf(i); if (k >= 0) j.sched.days.splice(k, 1); else j.sched.days.push(i); build(); } }, l)));
+      // escala + horário
+      const sIn = h('input', { type: 'time', value: j.sched.start, 'aria-label': 'Entrada' }); sIn.addEventListener('change', () => { j.sched.start = sIn.value; build(); });
+      const eIn = h('input', { type: 'time', value: j.sched.end, 'aria-label': 'Saída' }); eIn.addEventListener('change', () => { j.sched.end = eIn.value; build(); });
+      const brkIn = numIn(j.sched, 'brk', 0, 600, 'Intervalo', '5'); brkIn.addEventListener('change', build);
+      const is2x2 = j.scale.type === '2x2';
       const wm = C.workedMinutes(j.sched.start, j.sched.end, j.sched.brk);
-      body.append(h('div', { class: 'sub' }, h('h3', null, 'Horário de trabalho'),
-        h('div', { class: 'grid2' }, field('Entrada', sIn), field('Saída', eIn)), field('Intervalo (minutos)', numIn(j.sched, 'brk', 0, 600, 'Intervalo', '5')),
-        h('div', { class: 'field' }, h('span', null, 'Dias da semana'), days),
-        h('span', { class: 'pill pri', style: 'align-self:flex-start' }, wm == null ? 'Defina entrada e saída' : `${C.fmtHours(wm)} por dia · ${C.fmtHours(wm * j.sched.days.length)} por semana`),
+      const perWeek = is2x2 ? 3.5 : j.sched.days.length;
+      const scaleBox = h('div', { class: 'stack' });
+      if (is2x2) {
+        const anchorIn = h('input', { type: 'date', value: j.scale.anchor || '', 'aria-label': 'Primeiro dia de trabalho do ciclo' });
+        anchorIn.addEventListener('change', () => { j.scale.anchor = anchorIn.value; build(); });
+        const next = C.nextScaleWorkDays(j, todayStr(), 4, S.settings);
+        scaleBox.append(
+          field('Primeiro dia de trabalho do ciclo', anchorIn),
+          h('div', { class: 'xs mut' }, 'Você trabalha 2 dias, folga 2 dias, em turno de 12h. Informe um dia em que você trabalhou (o 1º dos dois) e o app monta o ciclo daí para frente e para trás — inclusive em feriados e fins de semana.'),
+          j.scale.anchor && next.length
+            ? h('span', { class: 'pill pri', style: 'align-self:flex-start;white-space:normal' }, 'Próximos trabalhos: ' + next.map(fmtShort).join(' · '))
+            : h('div', { class: 'xs', style: 'color:var(--warn);font-weight:700' }, 'Falta o 1º dia do ciclo para o app saber seus dias de trabalho e folga.'));
+      } else {
+        const days = h('div', { class: 'days7', role: 'group', 'aria-label': 'Dias de trabalho' }, ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((l, i) => h('button', { type: 'button', 'aria-label': DOWFULL[i], 'aria-pressed': String(j.sched.days.includes(i)), onclick: () => { const k = j.sched.days.indexOf(i); if (k >= 0) j.sched.days.splice(k, 1); else j.sched.days.push(i); build(); } }, l)));
+        scaleBox.append(
+          h('div', { class: 'field' }, h('span', null, 'Dias que você trabalha (os outros são folga)'), days),
+          h('div', { class: 'sm b' }, scaleSummary(j)),
+          j.sched.days.length !== 5 ? h('div', { class: 'xs mut' }, `Você marcou ${j.sched.days.length} dia${j.sched.days.length === 1 ? '' : 's'} de trabalho. Sem problema se a sua escala for outra (ex.: 6x1) — o app usa os dias marcados e pula os feriados.`) : null);
+      }
+      // adicional noturno automático a partir do horário
+      const sumAdPrev = (j.adicionais || []).filter(a => a.name).reduce((acc, a) => acc + (a.kind === 'pct' ? Math.round(j.salary * (a.value || 0) / 100) : Math.round(a.value || 0)), 0);
+      const hourlyPrev = (j.salary + sumAdPrev) / C.cltDivisor(j);
+      const nightPrev = C.nightInfo(j, curYm(), S.settings, hourlyPrev);
+      const nightRaw = C.nightMinutes(j.sched.start, j.sched.end);
+      body.append(h('div', { class: 'sub' }, h('h3', null, 'Escala e horário de trabalho'),
+        field('Escala', sel(j.scale, 'type', [['5x2', '5x2 — dias da semana que eu escolher'], ['2x2', '2x2 — trabalha 2 dias, folga 2 (12h)']], 'Escala', build)),
+        h('div', { class: 'grid2' }, field('Entrada', sIn), field('Saída', eIn)), field('Intervalo (minutos)', brkIn),
+        scaleBox,
+        h('span', { class: 'pill pri', style: 'align-self:flex-start;white-space:normal' }, wm == null ? 'Defina entrada e saída' : `${C.fmtHours(wm)} por dia · ${C.fmtHours(Math.round(wm * perWeek))} por semana em média`),
+        h('div', { class: 'row between' }, h('div', null, h('b', null, 'Paga adicional noturno'), h('div', { class: 'xs mut' }, 'Calculado pelo horário: 20% sobre as horas entre 22h e 5h, hora reduzida de 52min30s, intervalo descontado proporcionalmente. Desligue se já lança manualmente.')), toggle(j.night, v => { j.night = v; build(); }, 'Paga adicional noturno')),
+        nightRaw > 0
+          ? h('div', { class: 'sm' }, j.night
+              ? `Seu turno tem ${C.fmtHours(nightRaw)} noturnas por dia (${fmtHoursDec(nightPrev.paidHoursPerShift)} pagas). Neste mês: ≈ ${fmtHoursDec(nightPrev.paidHours)} · ${money(nightPrev.value)} de adicional.`
+              : `Seu turno tem ${C.fmtHours(nightRaw)} noturnas por dia, mas o cálculo automático está desligado.`)
+          : h('div', { class: 'xs mut' }, 'Seu horário não tem horas entre 22h e 5h, então não há adicional noturno.'),
         field('Divisor de horas do mês (opcional)', h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '300', placeholder: `Automático: ${C.cltDivisor(Object.assign({}, j, { divisor: 0 }))}`, value: j.divisor ? String(j.divisor) : '', 'aria-label': 'Divisor', oninput: e => { j.divisor = parseInt(e.target.value, 10) || 0; } }))));
       // pagamento
       const rule = j.payRule;
@@ -1413,7 +1768,7 @@
           r.type === 'dia' ? sel(r, 'adjust', [['prev', 'Antecipar'], ['next', 'Adiar'], ['none', 'Manter']], 'Fim de semana') : null,
           h('button', { class: 'btn danger sm full', type: 'button', onclick: () => { j.benefits.splice(i, 1); build(); } }, 'Remover'));
       }, 'Adicionar benefício'));
-      const acts = h('div', { class: 'stack' }, h('button', { class: 'btn pri block', type: 'button', onclick: saveJob }, 'Salvar emprego'));
+      const acts = h('div', { class: 'stack sheet-actions' }, h('button', { class: 'btn pri block', type: 'button', onclick: saveJob }, 'Salvar emprego'));
       if (existing) acts.append(twoStep('Excluir emprego', 'Excluir emprego e ajustes dos meses', () => {
         S.clt = S.clt.filter(x => x.id !== j.id);
         Object.keys(S.cltMonths).forEach(k => { if (k.startsWith(j.id + '|')) delete S.cltMonths[k]; });
@@ -1427,6 +1782,8 @@
       if (!j.salary) { toast('Informe o salário bruto'); return; }
       if (!/^\d{4}-\d{2}$/.test(j.trackFrom || '')) { toast('Escolha o mês de início do acompanhamento'); return; }
       if (!!j.sched.start !== !!j.sched.end) { toast('Informe a entrada e a saída (ou deixe as duas vazias)'); return; }
+      if (j.scale.type === '2x2' && !j.scale.anchor) { toast('Informe o primeiro dia de trabalho do ciclo 2x2'); return; }
+      if (j.scale.type !== '2x2' && !j.sched.days.length) { toast('Marque pelo menos um dia de trabalho na escala'); return; }
       j.name = j.name.trim();
       j.adicionais = j.adicionais.filter(x => x.name.trim()); j.outros = j.outros.filter(x => x.name.trim()); j.benefits = j.benefits.filter(x => x.name.trim());
       const i = S.clt.findIndex(x => x.id === j.id);
@@ -1438,7 +1795,20 @@
   }
 
   /* ---------- navegação e render ---------- */
-  const TABS = [['home', 'Início', 'home'], ['cal', 'Calendário', 'cal'], ['pay', 'Pagamentos', 'pay'], ['clt', 'CLT', 'work'], ['biz', 'Empresas', 'biz']];
+  const TABS = [['home', 'Início', 'home'], ['cal', 'Calendário', 'cal'], ['pay', 'Pagamentos', 'pay'], ['clt', 'CLT', 'work'], ['biz', 'Ajustes', 'gear']];
+  const tabsNow = () => TABS.filter(([k]) => k !== 'clt' || jobs().length > 0);
+  function buildNav() {
+    const nav = document.querySelector('nav.tabbar');
+    if (!nav) return;
+    const tabs = tabsNow();
+    nav.style.gridTemplateColumns = `repeat(${tabs.length},1fr)`;
+    const pending = groups().filter(g => g.status === 'confirmar').length;
+    nav.replaceChildren(...tabs.map(([k, l, ic]) => h('button', { 'data-tab': k, type: 'button',
+      'aria-label': k === 'pay' && pending ? `Pagamentos, ${pending} a confirmar` : l,
+      onclick: () => { if (ui.tab !== k) { ui.tab = k; ui.selMode = false; ui.sel.clear(); closeSheet(true); render(); window.scrollTo(0, 0); } } },
+      h('span', { class: 'nav-ic' }, icon(ic), k === 'pay' && pending ? h('span', { class: 'badge', 'aria-hidden': 'true' }, String(pending)) : null), l)));
+    nav.querySelectorAll('button').forEach(b => b.getAttribute('data-tab') === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  }
   function countUp(root) {
     if (navigator.webdriver || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     root.querySelectorAll('.mpill b, .ctr b, .stats b.num, .next .v, .mtitle small').forEach(el => {
@@ -1449,6 +1819,9 @@
     });
   }
   function render() {
+    if (ui.tab === 'clt' && !jobs().length) ui.tab = 'biz';
+    applyHide();
+    buildNav();
     const main = document.getElementById('view');
     const views = { home: viewHome, cal: viewCal, pay: viewPay, clt: viewClt, biz: viewBiz };
     const keepScroll = main.dataset.tab === ui.tab ? window.scrollY : 0;
@@ -1462,12 +1835,19 @@
     if (changed) countUp(main);
     const artIcon = { home: 'home', cal: 'cal', pay: 'pay', clt: 'work', biz: 'biz' }[ui.tab];
     main.querySelectorAll('.empty:not(.hasart)').forEach(el => { el.classList.add('hasart'); el.prepend(h('div', { class: 'art', 'aria-hidden': 'true' }, icon(artIcon))); });
-    document.querySelectorAll('nav.tabbar button').forEach(b => b.getAttribute('data-tab') === ui.tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   }
   function boot() {
-    const nav = document.querySelector('nav.tabbar');
-    TABS.forEach(([k, l, ic]) => nav.append(h('button', { 'data-tab': k, type: 'button', onclick: () => { if (ui.tab !== k) { ui.tab = k; ui.selMode = false; ui.sel.clear(); closeSheet(true); render(); window.scrollTo(0, 0); } } }, icon(ic), l)));
-    applyAccent(); render();
+    try {
+      const tab = new URLSearchParams(location.search).get('tab');
+      if (['home', 'cal', 'pay', 'biz'].includes(tab)) ui.tab = tab;
+      else if (tab === 'clt') ui.tab = jobs().length ? 'clt' : 'biz';
+    } catch (_) { /* sem URL */ }
+    applyAccent(); applyHide(); render();
+    if (corruptWarn) setTimeout(() => toast('Os dados salvos estavam corrompidos. Guardei uma cópia do conteúdo original e o app abriu vazio — restaure um backup se tiver.', { long: true }), 400);
+    window.addEventListener('popstate', () => {
+      if (suppressPop) { suppressPop = false; return; }
+      if (sheetEl) { sheetPushed = false; closeSheet(false, true); }
+    });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheetEl) render(); });
   }
   window.__diarias = { get state() { return S; }, ui, render, C };

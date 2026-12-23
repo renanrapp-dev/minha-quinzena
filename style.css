@@ -354,3 +354,62 @@ html,body{transition:background-color .3s,color .3s}
 .acc[aria-pressed=true]{border-color:var(--pri)}
 .acc i{width:18px;height:18px;border-radius:50%}
 @media (prefers-reduced-motion:reduce){.view,.stackbar span,.bar-fill,.vcol i,.goalok{animation:none!important}.confetti{display:none}}
+
+/* ---------- refinamento clean/moderno + praticidade ---------- */
+:root{--shadow:0 8px 24px -14px rgba(40,40,120,.22)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--shadow:0 8px 24px -14px rgba(0,0,0,.55)}}
+:root[data-theme="dark"]{--shadow:0 8px 24px -14px rgba(0,0,0,.55)}
+#app{padding-top:22px}
+.view{gap:16px}
+.card{border-color:color-mix(in srgb,var(--line) 72%,transparent)}
+.day.ring{border-width:1.5px;padding:3.5px 0 2px}
+.day.ring .d{text-shadow:none}
+.eye-btn{flex:none}
+/* ocultar valores */
+body.hide-values .num,body.hide-values .amt,body.hide-values .hero .big,body.hide-values .day .v,
+body.hide-values .money input,body.hide-values .qtotal{filter:blur(8px);user-select:none;-webkit-user-select:none}
+/* badge na aba Pagamentos */
+.nav-ic{position:relative;display:inline-flex}
+.badge{position:absolute;top:-6px;right:-11px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;line-height:1}
+/* toast com desfazer */
+.toast{display:flex;align-items:center;gap:12px;text-align:left}
+.toast .tmsg{flex:1;min-width:0}
+.tundo{flex:none;min-height:40px;padding:0 14px;border-radius:12px;background:color-mix(in srgb,var(--bg) 18%,transparent);color:var(--bg);font-weight:800}
+/* card de status + quinzena (grid defensivo: nada vaza em 320–430px) */
+.statuscard{gap:14px;overflow:hidden}
+.statuscard .next{min-width:0;max-width:100%}
+.statuscard .next>div{min-width:0;overflow-wrap:break-word}
+.statuscard .next .pright{flex:none}
+.quinzena{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px;min-width:0;max-width:100%}
+.qhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.qlabel{min-width:0;overflow-wrap:break-word}
+.qpill{max-width:100%;white-space:normal;text-align:right;overflow-wrap:break-word;line-height:1.25}
+.qrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(124px,44%);gap:12px;align-items:stretch;min-width:0;max-width:100%}
+.qmain{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.qtotal{font-size:30px;font-weight:800;letter-spacing:-.03em;line-height:1.1;overflow-wrap:break-word}
+.qsub{overflow-wrap:break-word}
+.qproj{min-width:0;max-width:100%;background:var(--soft);border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;justify-content:center;gap:1px;overflow:hidden}
+.qproj b{font-size:18px;line-height:1.15;overflow-wrap:break-word}
+.qproj-sub{overflow-wrap:break-word;line-height:1.3}
+@media (max-width:400px){
+  .qrow{grid-template-columns:minmax(0,1fr)}
+  .qproj{flex-direction:row;align-items:baseline;flex-wrap:wrap;column-gap:8px}
+  .qproj .qproj-sub{flex-basis:100%}
+  .qtotal{font-size:27px}
+}
+/* presets de regra de pagamento */
+.presets{display:flex;flex-direction:column;gap:8px}
+.preset{min-height:44px;padding:8px 14px;border-radius:14px;background:var(--soft);color:var(--pri);font-weight:700;text-align:left}
+.preset:active{transform:scale(.98)}
+/* folha: gesto de arrastar + ações fixas no rodapé */
+.sheet .grab,.sheet .head{touch-action:none}
+.sheet .grab{padding:6px 0;margin-top:-6px;background-clip:content-box}
+.sheet .sheet-actions{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom));padding:12px 0 calc(24px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 72%,transparent);z-index:2}
+
+/* holerites mês a mês + projeção + rescisão (discreto) */
+.month-row.sel{background:var(--soft);border-radius:14px}
+.proj-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:12px;margin-top:2px}
+.proj-row{border:1.5px dashed var(--line);border-radius:14px;padding-left:12px;padding-right:12px;opacity:.92}
+.resc-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:6px 4px;min-height:48px}
+.resc-link .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.resc-link b{font-weight:700}
