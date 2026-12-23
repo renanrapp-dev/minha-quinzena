@@ -1,7 +1,9 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const SHOTS = '/tmp/claude-0/-home-claude/5fe925d2-13c4-554c-be04-d3ed0c9fa197/scratchpad/shots';
+const SHOTS = '/tmp/diarias-shots';
+require('fs').mkdirSync(SHOTS, { recursive: true });
+const APP_URL = 'file://' + require('path').join(__dirname, 'index.html');
 const SEED = () => {
   const mk = (id, co, date, pay, base, lines = [], avulso = 0) => ({ id, companyId: co, date, base, lines, avulso, payDate: pay, payCustom: false, note: '' });
   const ajuda = { extraId: 'x1', name: 'Ajuda de custo', kind: 'fixed', value: 3000, qty: 1 };
@@ -39,7 +41,7 @@ const SEED = () => {
   page.on('pageerror', e => errors.push('PAGEERROR ' + e.message));
   await page.clock.install({ time: new Date('2026-12-06T15:00:00-03:00') });
   await page.addInitScript(seed => { if (!localStorage.getItem('diarias.v1')) localStorage.setItem('diarias.v1', JSON.stringify(seed)); }, SEED());
-  await page.goto('file:///home/claude/diarias-src/dist/Diarias.html');
+  await page.goto(APP_URL);
   const st = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__diarias.state)));
   const ok = m => console.log('✓', m);
   const tab = t => page.locator(`nav.tabbar button[data-tab=${t}]`).click();
@@ -144,7 +146,7 @@ const SEED = () => {
 
   // persistência: nova página no mesmo contexto (sem o script que injeta os dados de teste)
   const p2 = await ctx.newPage();
-  await p2.goto('file:///home/claude/diarias-src/dist/Diarias.html');
+  await p2.goto(APP_URL);
   assert.equal(await p2.evaluate(() => window.__diarias.state.companies.length), 0);
   ok('dados apagados continuam apagados após recarregar (localStorage)');
   console.log('ERROS DE CONSOLE:', errors.length ? errors : 'nenhum');

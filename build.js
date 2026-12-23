@@ -1,11 +1,13 @@
+/* Monta o index.html publicado a partir das fontes da raiz do repositório.
+   Uso: node build.js   (ou npm run build) */
 const fs = require('fs');
-const p = f => fs.readFileSync(__dirname + '/' + f, 'utf8');
-const font = fs.readFileSync(__dirname + '/node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2').toString('base64');
-let out = p('src/index.tpl.html')
+const path = require('path');
+const p = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
+const font = p('font.b64').trim();
+const out = p('index.tpl.html')
   .replace('__FONT__', () => font)
-  .replace('/*CSS*/', () => p('src/style.css'))
-  .replace('/*CORE*/', () => p('src/core.js'))
-  .replace('/*APP*/', () => p('src/app.js'));
-fs.mkdirSync(__dirname + '/dist', { recursive: true });
-fs.writeFileSync(__dirname + '/dist/Diarias.html', out);
-console.log('ok', (out.length / 1024).toFixed(0) + ' KB');
+  .replace('/*CSS*/', () => p('style.css'))
+  .replace('/*CORE*/', () => p('core.js'))
+  .replace('/*APP*/', () => p('app.js'));
+fs.writeFileSync(path.join(__dirname, 'index.html'), out);
+console.log('index.html gerado:', (Buffer.byteLength(out) / 1024).toFixed(0) + ' KB');

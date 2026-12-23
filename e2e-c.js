@@ -1,5 +1,7 @@
 const { chromium } = require('playwright');
-const SHOTS = '/tmp/claude-0/-home-claude/5fe925d2-13c4-554c-be04-d3ed0c9fa197/scratchpad/shots';
+const SHOTS = '/tmp/diarias-shots';
+require('fs').mkdirSync(SHOTS, { recursive: true });
+const APP_URL = 'file://' + require('path').join(__dirname, 'index.html');
 const src = require('fs').readFileSync(__dirname + '/e2e-b.js', 'utf8');
 const SEED = eval('(' + src.match(/const SEED = (\(\) => \{[\s\S]*?\n\});/)[1] + ')');
 (async () => {
@@ -11,7 +13,7 @@ const SEED = eval('(' + src.match(/const SEED = (\(\) => \{[\s\S]*?\n\});/)[1] +
     const errs = []; page.on('pageerror', e => errs.push(e.message)); page.on('console', m => m.type() === 'error' && errs.push(m.text()));
     await page.clock.install({ time: new Date('2026-12-06T15:00:00-03:00') });
     await page.addInitScript(seed => localStorage.setItem('diarias.v1', JSON.stringify(seed)), SEED());
-    await page.goto('file:///home/claude/diarias-src/dist/Diarias.html');
+    await page.goto(APP_URL);
     const audit = async label => {
       const r = await page.evaluate(() => {
         const out = { overflow: document.documentElement.scrollWidth - innerWidth, small: [] };

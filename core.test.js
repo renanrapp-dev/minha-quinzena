@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const C = require('../src/core.js');
+const C = require('./core.js');
 
 test('Páscoa e feriados móveis', () => {
   assert.equal(C.easter(2024), '2024-03-31');
@@ -307,4 +307,192 @@ test('semanal na mesma semana (seg a sex, paga sábado)', () => {
   assert.equal(C.payDate(P, '2026-12-20'), '2026-12-26'); // domingo: sábado já passou, vai para o seguinte
   assert.equal(C.payDate({ type: 'weekly', weekday: 6 }, '2026-12-14'), '2026-12-26'); // sem a opção, continua semana seguinte
   assert.equal(C.payDate({ type: 'weekly', weekday: 1, when: 'same' }, '2026-12-16'), '2026-12-21'); // segunda já passou
+});
+
+test('pagamento em dia útil (adjust prev/next, padrão mantém)', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  // mensal dia 26: 26/12/2026 é sábado e 25/12 é feriado (sexta)
+  assert.equal(C.payDate({ type: 'monthly', day: 26 }, '2026-11-10', st), '2026-12-26');
+  assert.equal(C.payDate({ type: 'monthly', day: 26, adjust: 'none' }, '2026-11-10', st), '2026-12-26');
+  assert.equal(C.payDate({ type: 'monthly', day: 26, adjust: 'prev' }, '2026-11-10', st), '2026-12-24');
+  assert.equal(C.payDate({ type: 'monthly', day: 26, adjust: 'next' }, '2026-11-10', st), '2026-12-28');
+  // quinzenal: fim da quinzena 15/12 + 5 dias = 20/12 (domingo)
+  assert.equal(C.payDate({ type: 'biweekly', days: 5, adjust: 'prev' }, '2026-12-10', st), '2026-12-18');
+  assert.equal(C.payDate({ type: 'biweekly', days: 5, adjust: 'next' }, '2026-12-10', st), '2026-12-21');
+  // períodos: 1–15 paga dia 20 do mesmo mês (20/12/2026 é domingo)
+  const per = { type: 'periods', periods: C.defaultPeriods() };
+  assert.equal(C.payDate(per, '2026-12-10', st), '2026-12-20');
+  assert.equal(C.payDate({ ...per, adjust: 'prev' }, '2026-12-10', st), '2026-12-18');
+  // X dias após: mês de novembro + 26 dias = 26/12 (sábado)
+  assert.equal(C.payDate({ type: 'after', period: 'month', days: 26, adjust: 'next' }, '2026-11-10', st), '2026-12-28');
+  // tipos sem ajuste: no dia, semanal e manual ignoram adjust
+  assert.equal(C.payDate({ type: 'eod', adjust: 'next' }, '2026-12-20', st), '2026-12-20');
+  assert.equal(C.payDate({ type: 'weekly', weekday: 6, when: 'same', adjust: 'prev' }, '2026-12-14', st), '2026-12-19');
+  assert.equal(C.payDate({ type: 'manual', adjust: 'next' }, '2026-12-20', st), null);
+});
+
+test('quinzena atual: total, média e projeção', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  const mk = (date, base) => ({ date, base, lines: [], avulso: 0 });
+  const es = [mk('2026-12-21', 20000), mk('2026-12-22', 20000), mk('2026-12-23', 20000), mk('2026-12-10', 99900)];
+  const f = C.fortnightInfo(es, '2026-12-23', st, {});
+  assert.equal(f.start, '2026-12-16'); assert.equal(f.end, '2026-12-31');
+  assert.equal(f.total, 60000); assert.equal(f.days, 3); assert.equal(f.avg, 20000);
+  assert.equal(f.remaining, 5); // 24, 28, 29, 30 e 31 (25 é feriado; 26–27 fim de semana)
+  assert.equal(f.projection, 160000);
+  // hoje ainda não lançado conta como dia restante
+  const f2 = C.fortnightInfo(es.slice(0, 2), '2026-12-23', st, {});
+  assert.equal(f2.remaining, 6);
+  // folga marcada não entra na projeção
+  const f3 = C.fortnightInfo(es, '2026-12-23', st, { '2026-12-24': true });
+  assert.equal(f3.remaining, 4);
+  // primeira quinzena
+  const f4 = C.fortnightInfo([], '2026-12-05', st, {});
+  assert.equal(f4.start, '2026-12-01'); assert.equal(f4.end, '2026-12-15');
+  assert.equal(f4.total, 0); assert.equal(f4.projection, 0);
+});
+
+test('migração garante received/paidOn e hideValues', () => {
+  const d = C.migrate({ v: 1, companies: [], entries: [] });
+  assert.deepEqual(d.received, {}); assert.deepEqual(d.paidOn, {});
+  assert.equal(d.settings.hideValues, false);
+  const d2 = C.migrate({ received: { 'A|2026-12-20': 185000 } });
+  assert.equal(d2.received['A|2026-12-20'], 185000);
+});
+
+test('adicional noturno: minutos reais entre 22h e 5h', () => {
+  assert.equal(C.nightMinutes('07:00', '19:00'), 0); // turno diurno
+  assert.equal(C.nightMinutes('19:00', '07:00'), 420); // 7h reais → 8h pagas (52min30s)
+  assert.equal(C.nightMinutes('19:00', '07:00') / 52.5, 8);
+  assert.equal(C.nightMinutes('22:00', '06:00'), 420); // 22h–24h + 0h–5h
+  assert.equal(C.nightMinutes('18:00', '02:00'), 240); // 22h–2h
+  assert.equal(C.nightMinutes('04:00', '12:00'), 60); // 4h–5h
+  assert.equal(C.nightMinutes('08:00', '17:00'), 0);
+  assert.equal(C.nightMinutes('', '07:00'), 0);
+});
+
+test('escala 2x2: ciclo a partir da âncora, inclusive feriado e antes da âncora', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  const j = { sched: { start: '19:00', end: '07:00', brk: 60, days: [1, 2, 3, 4, 5] }, scale: { type: '2x2', anchor: '2026-12-01' } };
+  const dez = C.scaleWorkDays(j, '2026-12', st);
+  assert.equal(dez.length, 16);
+  assert.deepEqual(dez.slice(0, 4), ['2026-12-01', '2026-12-02', '2026-12-05', '2026-12-06']);
+  assert.ok(dez.includes('2026-12-25')); // Natal: 2x2 trabalha
+  assert.equal(C.isScaleWorkDay(j, '2026-12-03', st), false); // folga
+  assert.equal(C.isScaleWorkDay(j, '2026-11-27', st), true); // ciclo vale antes da âncora
+  assert.equal(C.isScaleWorkDay(j, '2026-11-29', st), false);
+  assert.deepEqual(C.nextScaleWorkDays(j, '2026-12-23', 4, st), ['2026-12-25', '2026-12-26', '2026-12-29', '2026-12-30']);
+  // sem âncora: não inventa dias
+  assert.equal(C.scaleWorkDays({ sched: j.sched, scale: { type: '2x2' } }, '2026-12', st).length, 0);
+  // divisor automático do 2x2: 11h trabalhadas × 3,5 dias/semana × 5
+  assert.equal(C.cltDivisor(j), 193);
+  assert.equal(C.cltDivisor({ ...j, sched: { ...j.sched, brk: 0 } }), 210);
+});
+
+test('escala 5x2: dias marcados, sem feriados; emprego antigo sem scale = 5x2', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  const j = { sched: { start: '08:00', end: '17:00', brk: 60, days: [1, 2, 3, 4, 5] } };
+  assert.equal(C.scaleOf(j).type, '5x2');
+  assert.equal(C.scaleWorkDays(j, '2026-12', st).length, 22); // dias úteis de dez/2026
+  assert.equal(C.isScaleWorkDay(j, '2026-12-25', st), false); // feriado
+  assert.equal(C.isScaleWorkDay(j, '2026-12-26', st), false); // sábado
+  const sab = { sched: { ...j.sched, days: [1, 2, 3, 4, 5, 6] }, scale: { type: '5x2' } }; // 6x1 também funciona
+  assert.ok(C.scaleWorkDays(sab, '2026-12', st).length > 22);
+});
+
+test('CLT: adicional noturno entra no holerite (2x2 noturno) e respeita o toggle', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  const j = { salary: 300000, sched: { start: '19:00', end: '07:00', brk: 60, days: [1, 2, 3, 4, 5] }, scale: { type: '2x2', anchor: '2026-12-01' } };
+  const p = C.payroll(j, {}, '2026-12', st);
+  assert.equal(p.night.days, 16);
+  assert.equal(p.night.minutesPerShift, 420);
+  assert.ok(Math.abs(p.night.paidHours - 117.333) < 0.01); // intervalo descontado proporcionalmente
+  assert.equal(p.night.value, 36477);
+  assert.equal(p.gross, 300000 + 36477);
+  assert.equal(p.inss, C.calcInss(p.gross)); // entra na base
+  assert.ok(p.proventos.some(x => x.name.startsWith('Adicional noturno')));
+  // desligado: volta ao salário puro
+  assert.equal(C.payroll({ ...j, night: false }, {}, '2026-12', st).gross, 300000);
+  // turno diurno: nada de adicional
+  const dia = { ...j, sched: { start: '07:00', end: '19:00', brk: 60, days: [1, 2, 3, 4, 5] } };
+  assert.equal(C.payroll(dia, {}, '2026-12', st).night.value, 0);
+  // faltas reduzem os dias noturnos
+  assert.equal(C.payroll(j, { faltas: 2 }, '2026-12', st).night.days, 14);
+  // 13º inclui a média do adicional noturno do ano
+  const t = C.thirteenth(j, 2026, st);
+  assert.ok(t.nightAvg > 0 && t.gross === 300000 + t.nightAvg);
+});
+
+test('rescisão sem justa causa: aviso proporcional, multa 40% e avos com projeção', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  const j = { salary: 300000, admission: '2023-03-10', sched: { start: '08:00', end: '17:00', brk: 60, days: [1, 2, 3, 4, 5] } };
+  const r = C.rescission(j, { scenario: 'sem-justa-causa', exitDate: '2026-12-23', notice: 'indenizado' }, st);
+  assert.equal(r.years, 3);
+  assert.equal(r.noticeDays, 39); // 30 + 3×3 anos
+  assert.equal(r.noticePay, 390000);
+  assert.equal(r.saldo, 230000); // 23 dias
+  assert.equal(r.avos13, 12); // projeção do aviso fecha o ano
+  assert.equal(r.decimo, 300000);
+  assert.equal(r.avosFerias, 11); // desde 10/03/2026 até 31/01/2027 projetado
+  assert.equal(r.terco, Math.round(r.feriasProp / 3));
+  assert.equal(r.multaPct, 0.4);
+  assert.equal(r.multa, Math.round(r.fgtsBalance * 0.4));
+  assert.equal(r.fgtsWithdraw, r.fgtsBalance + r.multa);
+  assert.equal(r.total, r.companyPays + r.fgtsWithdraw);
+  assert.equal(r.seguroDesemprego, true);
+  // aviso trabalhado: sem pagamento de aviso nem projeção
+  const t = C.rescission(j, { scenario: 'sem-justa-causa', exitDate: '2026-12-23', notice: 'trabalhado' }, st);
+  assert.equal(t.noticePay, 0); assert.equal(t.projectionDays, 0);
+  assert.ok(t.companyPays < r.companyPays);
+});
+
+test('rescisão pedido de demissão: sem multa/saque, com e sem desconto do aviso', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  const j = { salary: 300000, admission: '2023-03-10', sched: { start: '08:00', end: '17:00', brk: 60, days: [1, 2, 3, 4, 5] } };
+  const base = { scenario: 'pedido', exitDate: '2026-12-23' };
+  const cumpriu = C.rescission(j, { ...base, notice: 'trabalhado' }, st);
+  assert.equal(cumpriu.multa, 0);
+  assert.equal(cumpriu.fgtsWithdraw, 0);
+  assert.equal(cumpriu.noticeDiscount, 0);
+  assert.equal(cumpriu.seguroDesemprego, false);
+  assert.equal(cumpriu.total, cumpriu.companyPays);
+  const naoCumpriu = C.rescission(j, { ...base, notice: 'nao-cumprido', deductNotice: true }, st);
+  assert.equal(naoCumpriu.noticeDiscount, 300000); // teto de 30 dias
+  assert.equal(naoCumpriu.companyPays, cumpriu.companyPays - 300000);
+  const dispensado = C.rescission(j, { ...base, notice: 'nao-cumprido', deductNotice: false }, st);
+  assert.equal(dispensado.noticeDiscount, 0);
+  assert.equal(dispensado.companyPays, cumpriu.companyPays);
+});
+
+test('rescisão acordo: metade do aviso, multa 20% e saque de 80%', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  const j = { salary: 300000, admission: '2023-03-10', sched: { start: '08:00', end: '17:00', brk: 60, days: [1, 2, 3, 4, 5] } };
+  const r = C.rescission(j, { scenario: 'acordo', exitDate: '2026-12-23', notice: 'indenizado' }, st);
+  assert.equal(r.noticeDays, 39);
+  assert.equal(r.noticePay, 195000); // metade de 39 dias
+  assert.equal(r.projectionDays, 39); // projeção integral (premissa documentada)
+  assert.equal(r.multaPct, 0.2);
+  assert.equal(r.fgtsWithdraw, Math.round(r.fgtsBalance * 0.8) + r.multa);
+  assert.equal(r.seguroDesemprego, false);
+});
+
+test('rescisão: férias vencidas + proporcionais com 1/3 e admissão recente', () => {
+  const st = { carnival: false, corpus: false, extra: [] };
+  const j = { salary: 300000, admission: '2024-06-15', sched: { start: '08:00', end: '17:00', brk: 60, days: [1, 2, 3, 4, 5] } };
+  const r = C.rescission(j, { scenario: 'pedido', exitDate: '2026-09-20', notice: 'trabalhado', vacationPeriods: 1 }, st);
+  assert.equal(r.feriasVenc, 300000);
+  assert.equal(r.avosFerias, 3); // 15/06 → 20/09: 3 avos (último trecho com 6 dias não conta)
+  assert.equal(r.feriasProp, 75000);
+  assert.equal(r.terco, Math.round((300000 + 75000) / 3));
+  // admissão recente (< 1 ano): aviso de 30 dias, avos parciais
+  const novo = { ...j, admission: '2026-10-01' };
+  const r2 = C.rescission(novo, { scenario: 'sem-justa-causa', exitDate: '2026-12-23', notice: 'indenizado' }, st);
+  assert.equal(r2.years, 0);
+  assert.equal(r2.noticeDays, 30);
+  assert.equal(r2.avos13, 3); // out, nov, dez (projeção não passa de 12)
+  assert.ok(r2.fgtsBalance > 0 && r2.fgtsBalance < 300000);
+  // sem admissão: não inventa FGTS
+  const r3 = C.rescission({ ...j, admission: '' }, { scenario: 'pedido', exitDate: '2026-12-23', notice: 'trabalhado' }, st);
+  assert.equal(r3.fgtsUnknown, true);
+  assert.equal(r3.fgtsPrior, 0);
 });
