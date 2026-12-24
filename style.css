@@ -439,3 +439,13 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
 details.histmonth summary{cursor:pointer;list-style:none}
 details.histmonth summary::-webkit-details-marker{display:none}
 details.histmonth summary .paygroup-head{padding-bottom:2px}
+.chips.payfilter{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.chips.payfilter::-webkit-scrollbar{display:none}
+.chips.payfilter .chip{flex:none}
+/* filtro: até 4 empresas dividem a largura da tela; da 5ª em diante rola de lado */
+.chips.payfilter.fit{overflow:visible}
+.chips.payfilter.fit .chip{flex:1 1 0;min-width:0;justify-content:center}
+.chips.payfilter.fit .chip .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips.payfilter.scroll .chip{flex:0 0 auto;min-width:23%}
+/* correção: .chips é grid por padrão; o filtro precisa ser flex de largura total */
+.chips.payfilter{display:flex;width:100%}
