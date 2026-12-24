@@ -819,18 +819,69 @@
     wrap.append(h('section', { class: 'card stack' }, h('div', { class: 'grid2' },
       h('div', null, h('div', { class: 'xs b mut' }, `RECEBIDO EM ${MON3[tp.m - 1].toUpperCase()}`), h('div', { class: 'num b', style: 'font-size:22px;color:var(--ok)' }, money(receivedMonth))),
       h('div', null, h('div', { class: 'xs b mut' }, 'A RECEBER'), h('div', { class: 'num b', style: 'font-size:22px' }, money(rec)), conf ? h('div', { class: 'xs', style: 'color:var(--warn);font-weight:700' }, `${money(conf)} a confirmar`) : null)),
-      benG.length ? h('div', { class: 'row between sm mut', style: 'border-top:1px solid var(--line);padding-top:10px' }, h('span', null, 'Benefícios (fora dos totais)'), h('span', null, `${money(benRecMonth)} recebido · `, h('b', { class: 'num', style: 'color:var(--ink)' }, money(benPend)), ' a receber')) : null));
+      benG.length ? h('div', { class: 'row between sm mut', style: 'border-top:1px solid var(--line);padding-top:10px' }, h('span', null, 'Benefícios (fora dos totais)'), h('span', null, `${money(benRecMonth)} recebido · `, h('b', { class: 'num', style: 'color:var(--ink)' }, money(benPend)), ' a receber')) : null,
+      (() => {
+        const future = toReceive.filter(g => g.status === 'agendado').sort((a, b) => a.payDate < b.payDate ? -1 : 1);
+        const in7 = future.filter(g => g.payDate <= C.addDays(t, 7)).reduce((sum, g) => sum + g.total, 0);
+        if (!future.length) return null;
+        const nx = future[0], nc = anyComp(nx.companyId);
+        return h('div', { class: 'row between sm', style: 'border-top:1px solid var(--line);padding-top:10px' },
+          h('span', { class: 'mut' }, `Próximo: ${fmtShort(nx.payDate)}${nc ? ' · ' + nc.name : ''}`),
+          h('b', { class: 'num' }, money(nx.total)),
+          in7 > nx.total ? h('span', { class: 'mut' }, `· ${money(in7)} em 7 dias`) : null);
+      })()));
     const tabs = [['next', 'Próximos'], ['hist', 'Histórico'], ['hours', 'Horas'], ['cmp', 'Comparar']];
     wrap.append(h('div', { class: 'seg', role: 'tablist' }, tabs.map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(ui.payTab === k), onclick: () => { ui.payTab = k; ui.selMode = false; ui.sel.clear(); render(); } }, l))));
-    if (ui.payTab === 'next') {
-      const list = gs.filter(g => g.status !== 'recebido').sort((a, b) => (a.status === 'confirmar' ? 0 : 1) - (b.status === 'confirmar' ? 0 : 1) || (a.payDate < b.payDate ? -1 : 1));
+    if (ui.payTab === 'next' || ui.payTab === 'hist') {
+      const base = ui.payTab === 'next'
+        ? gs.filter(g => g.status !== 'recebido').sort((a, b) => (a.status === 'confirmar' ? 0 : 1) - (b.status === 'confirmar' ? 0 : 1) || (a.payDate < b.payDate ? -1 : 1))
+        : gs.filter(g => g.status === 'recebido').sort((a, b) => paidDay(a) < paidDay(b) ? 1 : -1);
+      // filtro por empresa (só aparece se houver mais de uma na lista)
+      const cos = [...new Map(base.map(g => [g.companyId, anyComp(g.companyId)]).filter(([, c]) => c)).entries()];
+      if (ui.payFilter && !cos.some(([id]) => id === ui.payFilter)) ui.payFilter = null;
+      if (cos.length > 1) {
+        const chip = (id, label, color) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String((ui.payFilter || null) === id),
+          onclick: () => { ui.payFilter = id; ui.selMode = false; ui.sel.clear(); render(); } },
+          color ? h('i', { style: `background:${color}` }) : null, h('span', { class: 'cn' }, label));
+        wrap.append(h('div', { class: 'chips payfilter', role: 'group', 'aria-label': 'Filtrar por empresa' },
+          chip(null, 'Todas', null), cos.map(([id, c]) => chip(id, c.name, c.color))));
+      }
+      const list = ui.payFilter ? base.filter(g => g.companyId === ui.payFilter) : base;
       { const sb = selBar(list); if (sb) wrap.append(sb); }
-      wrap.append(list.length ? h('div', { class: 'stack' }, list.map(g => payCard(g))) : h('div', { class: 'card empty' }, h('b', null, 'Nada a receber'), 'Quando você lançar um dia, o pagamento aparece aqui.'));
-      { const st = selTotal(list); if (st) wrap.append(st); }
-    } else if (ui.payTab === 'hist') {
-      const list = gs.filter(g => g.status === 'recebido').sort((a, b) => a.payDate < b.payDate ? 1 : -1);
-      { const sb = selBar(list); if (sb) wrap.append(sb); }
-      wrap.append(list.length ? h('div', { class: 'stack' }, list.map(g => payCard(g))) : h('div', { class: 'card empty' }, h('b', null, 'Sem histórico ainda'), 'Pagamentos confirmados ficam guardados aqui.'));
+      if (!list.length) {
+        wrap.append(ui.payTab === 'next'
+          ? h('div', { class: 'card empty' }, h('b', null, 'Nada a receber'), 'Quando você lançar um dia, o pagamento aparece aqui.')
+          : h('div', { class: 'card empty' }, h('b', null, 'Sem histórico ainda'), 'Pagamentos confirmados ficam guardados aqui.'));
+      } else if (ui.payTab === 'next') {
+        // agrupado por urgência, com subtotal de cada grupo
+        const week = C.addDays(t, 7);
+        const groupsDef = [
+          ['A confirmar', list.filter(g => g.status === 'confirmar')],
+          ['Nos próximos 7 dias', list.filter(g => g.status === 'agendado' && g.payDate <= week)],
+          ['Depois', list.filter(g => g.status === 'agendado' && g.payDate > week)]
+        ].filter(([, gs2]) => gs2.length);
+        groupsDef.forEach(([label, gs2]) => {
+          wrap.append(h('div', { class: 'paygroup' },
+            h('div', { class: 'row between paygroup-head' }, h('b', null, label),
+              h('span', { class: 'num b mut' }, money(gs2.reduce((sum, g) => sum + g.total, 0)))),
+            h('div', { class: 'stack' }, gs2.map(g => payCard(g)))));
+        });
+      } else {
+        // histórico agrupado por mês do recebimento; meses antigos recolhidos
+        const byMonth = new Map();
+        list.forEach(g => { const k = monthKey(paidDay(g)); if (!byMonth.has(k)) byMonth.set(k, []); byMonth.get(k).push(g); });
+        [...byMonth.entries()].forEach(([k, gs2], idx) => {
+          const [yy, mm] = k.split('-').map(Number);
+          const subtotal = gs2.reduce((sum, g) => sum + receivedOf(g), 0);
+          const head = h('div', { class: 'row between paygroup-head' },
+            h('b', null, `${cap(MONTHS[mm - 1])} ${yy}`),
+            h('span', { class: 'num b mut' }, money(subtotal)));
+          if (idx === 0) wrap.append(h('div', { class: 'paygroup' }, head, h('div', { class: 'stack' }, gs2.map(g => payCard(g)))));
+          else wrap.append(h('details', { class: 'paygroup histmonth' },
+            h('summary', null, head),
+            h('div', { class: 'stack', style: 'margin-top:10px' }, gs2.map(g => payCard(g)))));
+        });
+      }
       { const st = selTotal(list); if (st) wrap.append(st); }
     } else if (ui.payTab === 'hours') wrap.append(hoursView());
     else wrap.append(compareView());
@@ -913,7 +964,7 @@
     if (g.status === 'recebido') return { t: 'Recebido', k: 'ok' };
     const a = C.parse(todayStr()), b = C.parse(g.payDate);
     const n = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 864e5);
-    if (g.status === 'confirmar') return { t: g.changed ? 'Valor mudou' : (n === 0 ? 'Hoje · confirme' : 'Confirmar'), k: 'warn' };
+    if (g.status === 'confirmar') return { t: g.changed ? 'Valor mudou' : (n === 0 ? 'Hoje · confirme' : n < 0 ? `Venceu há ${-n} dia${n === -1 ? '' : 's'}` : 'Confirmar'), k: 'warn' };
     return { t: n === 1 ? 'Amanhã' : `Em ${n} dias`, k: '' };
   }
   function payCard(g) {
