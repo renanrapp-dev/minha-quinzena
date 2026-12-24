@@ -41,3 +41,7 @@ vão para `/tmp/diarias-shots`.
 
 GitHub Pages, branch `main`, pasta raiz. No celular, abra o link e use
 "Adicionar à tela inicial".
+
+## Modo teste
+
+O olhinho na tela inicial liga o **modo teste**: um ambiente zerado, só na memória, para demonstrar o app sem mostrar nem tocar nos dados reais. Uma faixa amarela "MODO TESTE" fica visível em todas as telas. Clicar no olhinho de novo (ou em Sair na faixa) volta aos dados reais; entrar outra vez começa zerado de novo. Nada do teste é gravado no aparelho e o backup fica desligado durante o teste.

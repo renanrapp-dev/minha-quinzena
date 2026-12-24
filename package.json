@@ -4,8 +4,11 @@
   "private": true,
   "description": "Diárias — controle pessoal de quinzenas, diárias por empresa e CLT (PWA, dados no aparelho)",
   "scripts": {
-    "test": "node --test core.test.js",
+    "test": "node --test core.test.js modo-teste.test.js",
     "build": "node build.js",
-    "check": "node --check app.js && node --check core.js && node --test core.test.js"
+    "check": "node --check app.js && node --check core.js && node --test core.test.js modo-teste.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
   }
 }

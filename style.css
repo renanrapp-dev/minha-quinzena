@@ -365,9 +365,11 @@ html,body{transition:background-color .3s,color .3s}
 .day.ring{border-width:1.5px;padding:3.5px 0 2px}
 .day.ring .d{text-shadow:none}
 .eye-btn{flex:none}
-/* ocultar valores */
-body.hide-values .num,body.hide-values .amt,body.hide-values .hero .big,body.hide-values .day .v,
-body.hide-values .money input,body.hide-values .qtotal{filter:blur(8px);user-select:none;-webkit-user-select:none}
+/* modo teste: faixa fixa e visível em todas as telas */
+.testbanner{position:sticky;top:8px;z-index:30;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:#f59e0b;color:#231a00;font-size:13px;box-shadow:0 10px 24px -12px rgba(0,0,0,.45)}
+.testbanner b{letter-spacing:.06em}
+.testbanner .btn{flex:none;min-height:36px;padding:0 14px;background:#231a00;color:#fff;border-color:#231a00}
+body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
 /* badge na aba Pagamentos */
 .nav-ic{position:relative;display:inline-flex}
 .badge{position:absolute;top:-6px;right:-11px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;line-height:1}

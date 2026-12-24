@@ -32,14 +32,35 @@
     }
   }
   const snapshot = () => JSON.stringify(S);
-  const applyHide = () => document.body.classList.toggle('hide-values', !!(S.settings && S.settings.hideValues));
+  /* Modo teste: ambiente zerado em memória para demonstrar o app sem tocar
+     nos dados reais. Nada do teste é gravado no aparelho. */
+  let testMode = false, realState = null, realTab = 'home';
+  const applyMode = () => document.body.classList.toggle('test-mode', testMode);
   function save() {
+    if (testMode) return; // isolamento: o teste nunca grava por cima dos dados reais
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Não foi possível salvar neste navegador'); }
   }
   const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   const comp = id => S.companies.find(c => c.id === id);
   const todayStr = () => C.today();
   const ui = { tab: 'home', cal: null, payTab: 'next', cmp: 'month', draft: null, offMode: false, lastCompany: null, hoursMonths: 2, cltId: null, cltYm: null, cltMonthsShown: 6, selMode: false, sel: new Set() };
+  function resetUi() { ui.draft = null; ui.cal = null; ui.offMode = false; ui.lastCompany = null; ui.cltId = null; ui.selMode = false; ui.sel.clear(); }
+  function toggleTestMode() {
+    closeSheet(true);
+    resetUi();
+    if (!testMode) {
+      realState = S; realTab = ui.tab;
+      S = C.blank(); S.settings.name = ''; S.settings.accent = realState.settings && realState.settings.accent;
+      testMode = true; ui.tab = 'home';
+      applyMode(); applyAccent(); render(); window.scrollTo(0, 0);
+      toast('Modo teste ligado: ambiente zerado, seus dados estão guardados', { long: true });
+    } else {
+      S = realState; realState = null;
+      testMode = false; ui.tab = realTab;
+      applyMode(); applyAccent(); render(); window.scrollTo(0, 0);
+      toast('Modo teste desligado: seus dados voltaram');
+    }
+  }
 
   /* ---------- utilitários de DOM ---------- */
   function h(tag, props, ...kids) {
@@ -88,7 +109,7 @@
     if (opts.undo) {
       const snap = opts.undo;
       t.append(h('button', { class: 'tundo', type: 'button', onclick: () => {
-        S = C.migrate(JSON.parse(snap)); ui.draft = null; save(); applyHide(); render(); toast('Desfeito');
+        S = C.migrate(JSON.parse(snap)); ui.draft = null; save(); applyMode(); render(); toast('Desfeito');
       } }, 'Desfazer'));
     }
     document.body.append(t);
@@ -427,8 +448,9 @@
     const wrap = h('div', { class: 'view' });
     const t = todayStr(), p = C.parse(t);
     const mTot = monthEntries(p.y, p.m).reduce((s, e) => s + entryTotal(e), 0) + jobs().reduce((s, j) => s + ((!j.trackFrom || j.trackFrom <= C.ymOf(t)) ? Math.max(0, payrollOf(j, C.ymOf(t)).net) : 0), 0);
-    const eyeBtn = h('button', { class: 'icon-btn eye-btn', 'aria-label': S.settings.hideValues ? 'Mostrar valores' : 'Ocultar valores', 'aria-pressed': String(!!S.settings.hideValues),
-      onclick: () => { S.settings.hideValues = !S.settings.hideValues; save(); applyHide(); render(); } }, icon(S.settings.hideValues ? 'eyeoff' : 'eye'));
+    const eyeBtn = h('button', { class: 'icon-btn eye-btn', 'aria-label': testMode ? 'Sair do modo teste' : 'Entrar no modo teste', 'aria-pressed': String(testMode),
+      title: testMode ? 'Sair do modo teste' : 'Modo teste: ambiente zerado para demonstrar o app',
+      onclick: toggleTestMode }, icon(testMode ? 'eyeoff' : 'eye'));
     wrap.append(h('div', { class: 'row between topbar' },
       h('div', { class: 'greetbox' }, h('div', { class: 'greet' }, greeting()), h('h1', null, h('small', null, `${cap(DOWFULL[C.dow(t)])}`), `${p.d} de ${MONTHS[p.m - 1]}`), h('div', { class: 'greet2' }, greetSub(t))),
       h('div', { class: 'row', style: 'gap:8px;align-items:flex-start' }, eyeBtn,
@@ -508,6 +530,7 @@
 
   /* lembrete de backup (a cada 7 dias) */
   function backupBanner() {
+    if (testMode) return null;
     const t = todayStr();
     if (!S.entries.length) return null;
     const last = S.settings.lastBackup || '';
@@ -1300,6 +1323,7 @@
   }
 
   function openBackup() {
+    if (testMode) { toast('Backup fica desligado no modo teste, para não misturar com seus dados reais', { long: true }); return; }
     const out = h('div');
     const file = h('input', { type: 'file', accept: 'application/json,.json', 'aria-label': 'Arquivo de backup' });
     file.addEventListener('change', () => {
@@ -1322,6 +1346,7 @@
       h('div', { class: 'sm mut' }, 'Para restaurar, escolha um arquivo exportado antes:'), file, out));
   }
   async function exportBackup() {
+    if (testMode) { toast('Backup fica desligado no modo teste, para não misturar com seus dados reais', { long: true }); return; }
     const name = `diarias-backup-${todayStr()}.json`;
     const blob = new Blob([JSON.stringify({ app: 'diarias', version: C.CURRENT_VERSION, exportedAt: new Date().toISOString(), data: S }, null, 2)], { type: 'application/json' });
     const file = typeof File !== 'undefined' ? new File([blob], name, { type: 'application/json' }) : null;
@@ -1820,7 +1845,7 @@
   }
   function render() {
     if (ui.tab === 'clt' && !jobs().length) ui.tab = 'biz';
-    applyHide();
+    applyMode();
     buildNav();
     const main = document.getElementById('view');
     const views = { home: viewHome, cal: viewCal, pay: viewPay, clt: viewClt, biz: viewBiz };
@@ -1829,6 +1854,9 @@
     const dirCls = changed ? (order.indexOf(ui.tab) > order.indexOf(main.dataset.tab) ? 'tab-fwd' : 'tab-back') : '';
     main.dataset.tab = ui.tab;
     main.replaceChildren(views[ui.tab]());
+    if (testMode) main.prepend(h('div', { class: 'testbanner', role: 'status' },
+      h('span', null, h('b', null, 'MODO TESTE'), ' — ambiente zerado, seus dados estão guardados'),
+      h('button', { class: 'btn', type: 'button', onclick: toggleTestMode }, 'Sair')));
     if (ui.tab !== 'cal') ui.offMode = false;
     window.scrollTo(0, keepScroll);
     if (dirCls && main.firstChild) main.firstChild.classList.add(dirCls);
@@ -1842,7 +1870,7 @@
       if (['home', 'cal', 'pay', 'biz'].includes(tab)) ui.tab = tab;
       else if (tab === 'clt') ui.tab = jobs().length ? 'clt' : 'biz';
     } catch (_) { /* sem URL */ }
-    applyAccent(); applyHide(); render();
+    applyAccent(); applyMode(); render();
     if (corruptWarn) setTimeout(() => toast('Os dados salvos estavam corrompidos. Guardei uma cópia do conteúdo original e o app abriu vazio — restaure um backup se tiver.', { long: true }), 400);
     window.addEventListener('popstate', () => {
       if (suppressPop) { suppressPop = false; return; }
@@ -1850,6 +1878,6 @@
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && !sheetEl) render(); });
   }
-  window.__diarias = { get state() { return S; }, ui, render, C };
+  window.__diarias = { get state() { return S; }, get testMode() { return testMode; }, ui, render, C, toggleTestMode };
   boot();
 })();
