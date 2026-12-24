@@ -128,12 +128,18 @@ details.more[open] summary svg{transform:rotate(180deg)}
 details.more .in{padding:2px 14px 14px;display:flex;flex-direction:column;gap:12px}
 
 /* donut */
-.donutwrap{display:flex;align-items:center;gap:16px}
-.donut{width:132px;height:132px;flex:none;position:relative}
+.donutwrap{display:flex;flex-direction:column;align-items:center;gap:10px}
+.donut{width:196px;height:196px;flex:none;position:relative}
 .donut svg{width:100%;height:100%;transform:rotate(-90deg)}
-.donut circle{fill:none;stroke-width:15;transition:stroke-dasharray .6s cubic-bezier(.2,.8,.2,1),stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
-.donut .ctr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.15;padding:0 22px}
-.donut .ctr b{font-size:15px;font-weight:800}
+.donut circle{fill:none;stroke-width:27;transition:stroke-dasharray .7s cubic-bezier(.2,.8,.2,1),stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1),opacity .25s,stroke-width .25s}
+.donut circle.slice{cursor:pointer;pointer-events:stroke;stroke-linecap:round}
+.donut circle.hit{stroke-width:52;cursor:pointer;pointer-events:stroke}
+.donut circle.track{stroke-width:27}
+.donut .ctr{position:absolute;inset:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.2;padding:0 8px;background:none;border:0;color:inherit;font:inherit;cursor:pointer;border-radius:50%}
+.donut .ctr b{font-size:21px;font-weight:800}
+.donut .ctrcap{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.donutdetail{font-size:13px;text-align:center;color:var(--mut);min-height:20px}
+.donutdetail b{color:var(--ink)}
 .donut .ctr span{font-size:11px;color:var(--mut);font-weight:600}
 .legend{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .legend div{display:flex;align-items:center;gap:8px;font-size:13px;min-height:24px}
@@ -225,7 +231,7 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 .preview div:last-child{border-bottom:0}
 .hr{height:1px;background:var(--line);margin:2px 0}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
-@media (max-width:359px){#app{padding-left:12px;padding-right:12px}.donut{width:112px;height:112px}}
+@media (max-width:359px){#app{padding-left:12px;padding-right:12px}.donut{width:176px;height:176px}}
 @media (max-width:380px){.chip{font-size:12.5px;padding:0 6px;gap:4px}.chip i{width:8px;height:8px}}
 
 .days7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;margin:0 -10px}
@@ -278,7 +284,16 @@ nav.tabbar button[aria-current=page]{background:var(--soft);color:var(--pri)}
 .mono.md{width:40px;height:40px;border-radius:14px;font-size:15px}
 .next .wh{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--mut)}
 .next .wh i{width:7px;height:7px;border-radius:50%;background:currentColor}
-.legend .lg{display:block;min-height:0}
+.legend{width:100%}
+.legend .lg{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;text-align:left;background:var(--soft);border:0;padding:10px 14px;margin:0 0 8px;border-radius:14px;color:inherit;font:inherit;cursor:pointer}
+.legend .lg.sel{outline:2px solid var(--pri);outline-offset:-2px}
+.lgdot{width:14px;height:14px;border-radius:50%;flex:none}
+.lgn{flex:1;font-weight:700;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lgpct{color:var(--mut);font-weight:700;font-size:13px}
+.legend .lg.sel{background:var(--soft)}
+.archived-box{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.archived-box summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 2px}
+.bizcard.archived{opacity:.75}
 .legend .lgt{display:flex;align-items:center;gap:8px;font-size:13px;min-height:22px}
 .legend .lgt i{width:10px;height:10px;border-radius:50%;flex:none}
 .legend .lgv{display:flex;align-items:center;gap:8px;margin-left:18px;min-height:20px;font-size:13px}
@@ -433,6 +448,7 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
 .resc-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:6px 4px;min-height:48px}
 .resc-link .grow{flex:1;min-width:0;display:flex;flex-direction:column}
 .resc-link b{font-weight:700}
+
 
 </style>
 </head>
@@ -1140,6 +1156,8 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
   }
   const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
   const comp = id => S.companies.find(c => c.id === id);
+  const activeCompanies = () => S.companies.filter(c => !c.archived);
+  const archivedCompanies = () => S.companies.filter(c => c.archived);
   const todayStr = () => C.today();
   const ui = { tab: 'home', cal: null, payTab: 'next', cmp: 'month', draft: null, offMode: false, lastCompany: null, hoursMonths: 2, cltId: null, cltYm: null, cltMonthsShown: 6, selMode: false, sel: new Set() };
   function resetUi() { ui.draft = null; ui.cal = null; ui.offMode = false; ui.lastCompany = null; ui.cltId = null; ui.selMode = false; ui.sel.clear(); }
@@ -1449,7 +1467,7 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
       root.replaceChildren();
       const c = company();
       // empresa
-      const chipBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'Empresa. Segure e arraste para mudar a ordem' }, S.companies.map(x =>
+      const chipBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'Empresa. Segure e arraste para mudar a ordem' }, S.companies.filter(x => !x.archived || x.id === d.companyId).map(x =>
         h('button', { class: 'chip', type: 'button', 'data-id': x.id, style: `--c:${x.color}`, 'aria-pressed': String(x.id === d.companyId), title: x.name, onclick: () => { if (x.id === d.companyId) return; d.companyId = x.id; d.dupOk = false; applyCompany(d, false); build(); } }, h('i', { style: `background:${x.color}` }), h('span', { class: 'cn' }, x.name))));
       sortable(chipBox, reorderCompanies); root.append(chipBox);
       dayLine = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' });
@@ -1553,13 +1571,13 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
       h('div', { class: 'greetbox' }, h('div', { class: 'greet' }, greeting()), h('h1', null, h('small', null, `${cap(DOWFULL[C.dow(t)])}`), `${p.d} de ${MONTHS[p.m - 1]}`), h('div', { class: 'greet2' }, greetSub(t))),
       h('div', { class: 'row', style: 'gap:8px;align-items:flex-start' }, eyeBtn,
         S.companies.length ? h('button', { class: 'mpill', 'aria-label': `Total de ${MONTHS[p.m - 1]}: ${money(mTot)}. Abrir calendário`, onclick: () => { ui.tab = 'cal'; render(); } }, h('span', { class: 'xs b' }, MON3[p.m - 1].toUpperCase()), h('b', { class: 'num' }, money(mTot))) : null)));
-    if (!S.companies.length) {
-      wrap.append(h('div', { class: 'card empty' }, h('b', null, 'Cadastre sua primeira empresa'), 'Defina o nome, a cor e o valor da diária para começar a lançar.',
+    if (!activeCompanies().length) {
+      wrap.append(h('div', { class: 'card empty' }, h('b', null, archivedCompanies().length ? 'Nenhuma empresa ativa' : 'Cadastre sua primeira empresa'), archivedCompanies().length ? 'Seu histórico continua guardado. Cadastre uma nova empresa para voltar a lançar.' : 'Defina o nome, a cor e o valor da diária para começar a lançar.',
         h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn pri', onclick: () => { ui.tab = 'biz'; render(); setTimeout(() => openCompany(null), 50); } }, icon('plus'), 'Adicionar empresa'))));
       return wrap;
     }
-    if (!ui.draft || !comp(ui.draft.companyId)) {
-      ui.draft = newDraft(comp(ui.lastCompany) ? ui.lastCompany : S.companies[0].id, t);
+    if (!ui.draft || !comp(ui.draft.companyId) || comp(ui.draft.companyId).archived) {
+      ui.draft = newDraft(comp(ui.lastCompany) && !comp(ui.lastCompany).archived ? ui.lastCompany : activeCompanies()[0].id, t);
     } else if (!ui.draft.dateTouched && ui.draft.date !== t) { ui.draft.date = t; recalc(ui.draft); }
     const off = () => !!S.offs[ui.draft.date];
     const card = h('section', { class: 'card tinted', style: `--c:${(comp(ui.draft.companyId) || {}).color || 'var(--pri)'}` });
@@ -1605,7 +1623,7 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
     const prev = S.entries.map(e => e.date).filter(d => d < t).sort().pop();
     if (!prev) return null;
     if (Date.parse(t + 'T00:00:00Z') - Date.parse(prev + 'T00:00:00Z') > 10 * 864e5) return null;
-    const list = entriesOn(prev).filter(e => comp(e.companyId));
+    const list = entriesOn(prev).filter(e => comp(e.companyId) && !comp(e.companyId).archived);
     if (!list.length) return null;
     const names = list.map(e => comp(e.companyId).name).join(' + ');
     const when = prev === C.addDays(t, -1) ? 'ontem' : fmtShort(prev);
@@ -1689,29 +1707,82 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
     const card = h('section', { class: 'card stack' });
     // donut do mês
     const ents = monthEntries(p.y, p.m);
-    const per = S.companies.map(c => ({ c, total: ents.filter(e => e.companyId === c.id).reduce((s, e) => s + entryTotal(e), 0) })).filter(x => x.total > 0);
-    jobs().forEach(j => { if (!j.trackFrom || j.trackFrom <= C.ymOf(t)) { const n = payrollOf(j, C.ymOf(t)).net; if (n > 0) per.push({ c: { name: j.name + ' (CLT)', color: j.color }, total: n }); } });
+    const per = S.companies.map(c => { const es = ents.filter(e => e.companyId === c.id); return { c, total: es.reduce((s, e) => s + entryTotal(e), 0), days: new Set(es.map(e => e.date)).size }; }).filter(x => x.total > 0);
+    jobs().forEach(j => { if (!j.trackFrom || j.trackFrom <= C.ymOf(t)) { const n = payrollOf(j, C.ymOf(t)).net; if (n > 0) per.push({ c: { name: j.name + ' (CLT)', color: j.color }, total: n, days: null }); } });
     const total = per.reduce((s, x) => s + x.total, 0);
     const goal = S.settings.goal || 0;
-    const R = 52, CIRC = 2 * Math.PI * R;
-    const denom = goal > total ? goal : (total || 1);
+    const R = 70, CIRC = 2 * Math.PI * R;
+    const denom = total || 1;
     const svgNS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(svgNS, 'svg'); svg.setAttribute('viewBox', '0 0 132 132'); svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', `Total do mês: ${money(total)}`);
-    const mk = (color, len, off, op) => {
+    const svg = document.createElementNS(svgNS, 'svg'); svg.setAttribute('viewBox', '0 0 180 180'); svg.setAttribute('role', 'group');
+    svg.setAttribute('aria-label', `Gráfico do mês: total ${money(total)}. Toque numa fatia para destacar a empresa.`);
+    const mk = (color, len, off, cls) => {
       const c = document.createElementNS(svgNS, 'circle');
-      c.setAttribute('cx', 66); c.setAttribute('cy', 66); c.setAttribute('r', R); c.setAttribute('stroke', color);
-      c.setAttribute('stroke-dasharray', `0 ${CIRC}`); c.setAttribute('stroke-dashoffset', -off); if (op) c.setAttribute('opacity', op);
+      c.setAttribute('cx', 90); c.setAttribute('cy', 90); c.setAttribute('r', R); c.setAttribute('stroke', color);
+      if (cls) c.setAttribute('class', cls);
+      c.setAttribute('stroke-dasharray', `0 ${CIRC}`); c.setAttribute('stroke-dashoffset', -off);
       requestAnimationFrame(() => requestAnimationFrame(() => c.setAttribute('stroke-dasharray', `${Math.max(0, len)} ${CIRC - Math.max(0, len)}`)));
       return c;
     };
-    svg.append(mk('var(--line)', CIRC, 0));
+    svg.append(mk('var(--line)', CIRC, 0, 'track'));
     let acc = 0;
-    per.forEach(x => { const len = (x.total / denom) * CIRC; svg.append(mk(x.c.color, Math.max(len - 2, 1), acc)); acc += len; });
-    const ctr = h('div', { class: 'ctr' }, h('b', { class: 'num' }, money(total)), h('span', null, goal ? `${Math.round(total / goal * 100)}% da meta` : MONTHS[p.m - 1]));
+    const slices = [], hits = [];
+    per.forEach(x => {
+      const len = (x.total / denom) * CIRC;
+      const el = mk(x.c.color, Math.max(len - 3, 2), acc, 'slice');
+      el.dataset.name = x.c.name;
+      // área de toque invisível e bem mais grossa que a fatia: fácil de acertar com o dedo
+      const hit = mk('transparent', Math.max(len, 14), acc, 'hit');
+      hit.dataset.name = x.c.name;
+      acc += len;
+      svg.append(el, hit); slices.push(el); hits.push(hit);
+    });
+    const ctr = h('button', { class: 'ctr', type: 'button', 'aria-label': 'Voltar ao total do mês', onclick: () => { if (sel) select(sel); } });
+    const ctrDefault = () => ctr.replaceChildren(
+      h('span', { class: 'ctrcap' }, MONTHS[p.m - 1]),
+      h('b', { class: 'num' }, money(total)),
+      h('span', null, goal ? `${Math.round(total / goal * 100)}% da meta` : 'total do mês'));
+    ctrDefault();
+    const detail = h('div', { class: 'donutdetail', role: 'status' },
+      per.length > 1 ? 'Toque numa fatia do círculo ou num nome abaixo' : per.length ? `${per[0].c.name} · ${money(per[0].total)} neste mês` : 'Sem lançamentos neste mês');
+    let sel = null;
+    const lgBtns = [];
+    function select(x) {
+      sel = sel === x ? null : x;
+      slices.forEach((el, i) => {
+        const on = !sel || per[i] === sel;
+        el.style.opacity = on ? '1' : '.18';
+        el.style.strokeWidth = sel && per[i] === sel ? '38' : '27';
+        el.style.filter = sel && per[i] === sel ? `drop-shadow(0 6px 14px ${per[i].c.color}66)` : '';
+      });
+      lgBtns.forEach((bb, i) => { bb.classList.toggle('sel', !!sel && per[i] === sel); bb.setAttribute('aria-pressed', String(!!sel && per[i] === sel)); });
+      if (sel) {
+        const pct = total ? Math.round(sel.total / total * 100) : 0;
+        const avg = sel.days ? Math.round(sel.total / sel.days) : null;
+        ctr.replaceChildren(
+          h('span', { class: 'ctrcap', style: `color:${sel.c.color}` }, sel.c.name),
+          h('b', { class: 'num' }, money(sel.total)),
+          h('span', null, `${pct}% do mês`));
+        detail.replaceChildren(
+          h('b', null, sel.c.name),
+          h('span', null, sel.days ? ` · ${sel.days} dia${sel.days > 1 ? 's' : ''} trabalhado${sel.days > 1 ? 's' : ''} · média de ${money(avg)} por dia` : ' · salário do mês'),
+          h('span', { class: 'mut' }, ' · toque de novo para voltar'));
+      } else {
+        ctrDefault();
+        detail.textContent = per.length > 1 ? 'Toque numa fatia do círculo ou num nome abaixo' : detail.textContent;
+      }
+    }
+    hits.forEach((el, i) => el.addEventListener('click', () => select(per[i])));
+    slices.forEach((el, i) => el.addEventListener('click', () => select(per[i])));
     const legend = h('div', { class: 'legend' },
-      per.length ? per.map(x => h('div', { class: 'lg' }, h('div', { class: 'lgt' }, h('i', { style: `background:${x.c.color}` }), h('span', { class: 'n' }, x.c.name)), h('div', { class: 'lgv' }, h('span', { class: 'lgb' }, h('span', { style: `width:${Math.max(4, Math.round(x.total / (total || 1) * 100))}%;background:${x.c.color}` })), h('b', { class: 'num' }, money(x.total))))) : h('div', { class: 'mut' }, 'Sem lançamentos neste mês'),
-      goal ? h('div', { class: 'mut xs' }, `Meta: ${money(goal)}`) : null);
+      per.length ? per.map(x => {
+        const bb = h('button', { class: 'lg', type: 'button', 'aria-pressed': 'false', 'aria-label': `${x.c.name}: ${money(x.total)} no mês. Toque para destacar no gráfico`, onclick: () => select(x) },
+          h('i', { class: 'lgdot', style: `background:${x.c.color}` }),
+          h('span', { class: 'lgn' }, x.c.name),
+          h('span', { class: 'lgpct num' }, `${total ? Math.round(x.total / total * 100) : 0}%`),
+          h('b', { class: 'num' }, money(x.total)));
+        lgBtns.push(bb); return bb;
+      }) : h('div', { class: 'mut' }, 'Sem lançamentos neste mês'));
     if (goal && total >= goal && S.settings.goalHit !== C.ymOf(t)) { S.settings.goalHit = C.ymOf(t); save(); setTimeout(confetti, 350); }
     if (goal) {
       const pct = Math.round(total / goal * 100), left = goal - total;
@@ -1727,7 +1798,7 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
           return `Faltam ${money(left)}${need ? ` ≈ ${need} dia${need > 1 ? 's' : ''} de trabalho no seu ritmo` : ''} · ${dleft ? `${dleft} dia${dleft > 1 ? 's' : ''} até o fim do mês` : 'último dia do mês'}`;
         })())));
     }
-    card.append(h('div', { class: 'donutwrap' }, h('div', { class: 'donut' }, svg, ctr), legend));
+    card.append(h('div', { class: 'donutwrap' }, h('div', { class: 'donut' }, svg, ctr), detail, legend));
     return card;
   }
 
@@ -1781,7 +1852,7 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
     const tool = h('section', { class: 'card stack' },
       ui.offMode ? h('div', { class: 'banner' }, 'Toque nos dias para marcar ou desmarcar folga.') : null,
       h('button', { class: 'btn block ' + (ui.offMode ? 'pri' : ''), onclick: () => { ui.offMode = !ui.offMode; render(); } }, ui.offMode ? 'Concluir folgas' : 'Marcar folgas em vários dias'),
-      S.companies.length > 1 ? h('div', { class: 'legend-row cos' }, S.companies.map(c => h('span', null, h('i', { style: `background:${c.color}` }), c.name))) : null,
+      (() => { const cs = S.companies.filter(c => ents.some(e => e.companyId === c.id)); return cs.length > 1 ? h('div', { class: 'legend-row cos' }, cs.map(c => h('span', null, h('i', { style: `background:${c.color}` }), c.name))) : null; })(),
       h('div', { class: 'legend-row' },
         h('span', null, h('i', { style: 'background:var(--soft);border:1px solid var(--line)' }), 'Lançado'),
         h('span', null, h('i', { style: 'background:var(--fill);border:1.5px dashed var(--mut)' }), 'Folga'),
@@ -1799,9 +1870,9 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
     if (ui.tab === 'cal' && (entriesOn(date).length || S.offs[date])) openDay(date); else closeSheet(true);
   }
   function openEntry(entry, date) {
-    if (!S.companies.length) { toast('Cadastre uma empresa primeiro'); return; }
-    let cid = comp(ui.lastCompany) ? ui.lastCompany : S.companies[0].id;
-    if (!entry) { const used = new Set(entriesOn(date).map(e => e.companyId)); const free = S.companies.find(c => !used.has(c.id)); if (free) cid = free.id; }
+    if (!entry && !activeCompanies().length) { toast('Cadastre uma empresa primeiro'); return; }
+    let cid = comp(ui.lastCompany) && !comp(ui.lastCompany).archived ? ui.lastCompany : (activeCompanies()[0] || {}).id;
+    if (!entry) { const used = new Set(entriesOn(date).map(e => e.companyId)); const free = activeCompanies().find(c => !used.has(c.id)); if (free) cid = free.id; }
     const d = entry ? draftFromEntry(entry) : newDraft(cid, date);
     if (!entry) { d.dateTouched = true; }
     const body = entryForm(d, {
@@ -2126,17 +2197,31 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
     const wrap = h('div', { class: 'view' });
     wrap.append(h('h1', null, 'Empresas e ajustes'));
     const list = h('section', { class: 'card' });
-    if (!S.companies.length) list.append(h('div', { class: 'empty', style: 'padding:12px' }, h('b', null, 'Nenhuma empresa ainda'), 'Cadastre para começar a lançar.'));
+    if (!activeCompanies().length) list.append(h('div', { class: 'empty', style: 'padding:12px' }, h('b', null, archivedCompanies().length ? 'Nenhuma empresa ativa' : 'Nenhuma empresa ainda'), archivedCompanies().length ? 'As arquivadas ficam guardadas abaixo, com todo o histórico.' : 'Cadastre para começar a lançar.'));
     const rows = h('div', { class: 'sortlist' });
-    S.companies.forEach(c => rows.append(h('button', { class: 'item bizcard', 'data-id': c.id, style: `--c:${c.color}`, onclick: () => openCompany(c) },
+    activeCompanies().forEach(c => rows.append(h('button', { class: 'item bizcard', 'data-id': c.id, style: `--c:${c.color}`, onclick: () => openCompany(c) },
       mono(c.name, c.color, 'md'),
       h('span', { class: 'grow' }, h('b', { class: 'pname' }, c.name),
         h('span', { class: 'chips2' },
           h('span', { class: 'mini' }, `${money(c.rates.wk || 0)} / dia`),
           h('span', { class: 'mini' }, payShort(c.pay) + adjustSuffix(c.pay)),
           c.sched && c.sched.start && c.sched.end ? h('span', { class: 'mini' }, `${c.sched.start}–${c.sched.end}`) : null)), icon('right'))));
-    if (S.companies.length) { sortable(rows, reorderCompanies); list.append(rows); if (S.companies.length > 1) list.append(h('div', { class: 'xs mut', style: 'padding:8px 4px 0' }, 'Segure e arraste uma empresa para mudar a ordem.')); }
+    if (activeCompanies().length) { sortable(rows, reorderCompanies); list.append(rows); if (activeCompanies().length > 1) list.append(h('div', { class: 'xs mut', style: 'padding:8px 4px 0' }, 'Segure e arraste uma empresa para mudar a ordem.')); }
     list.append(h('button', { class: 'btn block', style: 'margin-top:10px', onclick: () => openCompany(null) }, icon('plus'), 'Nova empresa'));
+    if (archivedCompanies().length) {
+      const det = h('details', { class: 'archived-box' },
+        h('summary', null, `Empresas arquivadas (${archivedCompanies().length})`),
+        h('div', { class: 'xs mut', style: 'padding:6px 2px' }, 'Fora da lista de lançamento, mas com todo o histórico preservado no calendário, nos pagamentos e nos totais.'));
+      archivedCompanies().forEach(c => {
+        const n = S.entries.filter(e => e.companyId === c.id).length;
+        det.append(h('div', { class: 'item bizcard archived', style: `--c:${c.color}` },
+          mono(c.name, c.color, 'md'),
+          h('span', { class: 'grow' }, h('b', { class: 'pname' }, c.name),
+            h('span', { class: 'sm mut' }, `${n} lançamento${n === 1 ? '' : 's'} no histórico`)),
+          h('button', { class: 'btn', type: 'button', onclick: () => { const snap = snapshot(); c.archived = false; delete c.archivedAt; save(); toast('Empresa restaurada', { undo: snap }); render(); } }, 'Restaurar')));
+      });
+      list.append(det);
+    }
     const goal = S.settings.goal;
     const rowBtn = (title, sub, fn) => h('button', { class: 'item', onclick: fn }, h('span', { class: 'grow' }, h('b', null, title), h('span', { class: 'sm mut' }, sub)), icon('right'));
     const more = h('section', { class: 'card' },
@@ -2285,7 +2370,16 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
       const acts = h('div', { class: 'stack sheet-actions' }, h('button', { class: 'btn pri block', type: 'button', onclick: saveCompany }, 'Salvar empresa'));
       if (existing) {
         const n = S.entries.filter(e => e.companyId === c.id).length;
-        acts.append(twoStep('Excluir empresa', `Excluir também ${n} lançamento${n === 1 ? '' : 's'}`, () => { S.entries = S.entries.filter(e => e.companyId !== c.id); S.companies = S.companies.filter(x => x.id !== c.id); ui.draft = null; save(); toast('Empresa excluída'); closeSheet(); }));
+        if (existing.archived) {
+          acts.append(h('button', { class: 'btn block', type: 'button', onclick: () => { const snap = snapshot(); const real = comp(c.id); real.archived = false; delete real.archivedAt; save(); toast('Empresa restaurada', { undo: snap }); closeSheet(); } }, 'Restaurar empresa'));
+          acts.append(h('div', { class: 'sm mut' }, 'Excluir de vez apaga também todo o histórico dela.'));
+          acts.append(twoStep('Excluir de vez', `Apagar também ${n} lançamento${n === 1 ? '' : 's'} do histórico`, () => { const snap = snapshot(); S.entries = S.entries.filter(e => e.companyId !== c.id); S.companies = S.companies.filter(x => x.id !== c.id); ui.draft = null; save(); toast('Empresa e histórico excluídos', { undo: snap }); closeSheet(); }));
+        } else if (n > 0) {
+          acts.append(h('div', { class: 'sm mut' }, `Arquivar tira a empresa da lista de lançamento, mas mantém os ${n} lançamento${n === 1 ? '' : 's'} no calendário, nos pagamentos e nos totais, com nome e cor.`));
+          acts.append(twoStep('Arquivar empresa', 'Arquivar e manter o histórico', () => { const snap = snapshot(); const real = comp(c.id); real.archived = true; real.archivedAt = todayStr(); if (ui.lastCompany === c.id) ui.lastCompany = null; ui.draft = null; save(); toast('Empresa arquivada — histórico preservado', { undo: snap }); closeSheet(); }, ''));
+        } else {
+          acts.append(twoStep('Excluir empresa', 'Excluir empresa sem lançamentos', () => { const snap = snapshot(); S.companies = S.companies.filter(x => x.id !== c.id); ui.draft = null; save(); toast('Empresa excluída', { undo: snap }); closeSheet(); }));
+        }
       }
       body.append(acts);
     }
@@ -2386,14 +2480,14 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
   }
 
   function openImport() {
-    if (!S.companies.length) { toast('Cadastre uma empresa primeiro'); return; }
-    let companyId = comp(ui.lastCompany) ? ui.lastCompany : S.companies[0].id;
+    if (!activeCompanies().length) { toast('Cadastre uma empresa primeiro'); return; }
+    let companyId = comp(ui.lastCompany) && !comp(ui.lastCompany).archived ? ui.lastCompany : activeCompanies()[0].id;
     const ta = h('textarea', { placeholder: '08/10 190 60\n09/10 folga\n10/10 200', 'aria-label': 'Texto para importar' });
-    const sel = h('select', null, S.companies.map(c => h('option', { value: c.id, selected: c.id === companyId }, c.name)));
+    const sel = h('select', null, activeCompanies().map(c => h('option', { value: c.id, selected: c.id === companyId }, c.name)));
     const prevBox = h('div'); const btnBox = h('div');
     let rows = [];
     function parse() {
-      rows = C.parseImport(ta.value, { today: todayStr(), companies: S.companies, defaultCompanyId: sel.value });
+      rows = C.parseImport(ta.value, { today: todayStr(), companies: activeCompanies(), defaultCompanyId: sel.value });
       prevBox.replaceChildren();
       if (rows.length) prevBox.append(h('div', { class: 'preview' }, rows.map(r => h('div', null,
         h('span', null, r.ok ? `${fmtDM(r.date)} · ${comp(r.companyId).name}` : r.line),

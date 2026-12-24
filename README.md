@@ -45,3 +45,7 @@ GitHub Pages, branch `main`, pasta raiz. No celular, abra o link e use
 ## Modo teste
 
 O olhinho na tela inicial liga o **modo teste**: um ambiente zerado, só na memória, para demonstrar o app sem mostrar nem tocar nos dados reais. Uma faixa amarela "MODO TESTE" fica visível em todas as telas. Clicar no olhinho de novo (ou em Sair na faixa) volta aos dados reais; entrar outra vez começa zerado de novo. Nada do teste é gravado no aparelho e o backup fica desligado durante o teste.
+
+## Arquivar empresa
+
+Empresa que você não usa mais pode ser **arquivada** (Ajustes → empresa → Arquivar empresa): ela sai da lista de lançamento e dos chips, mas todo o histórico continua no calendário, nos pagamentos, no gráfico do mês e nos totais, com nome e cor. As arquivadas ficam recolhidas em Ajustes, onde dá para restaurar ou excluir de vez (aí sim apaga o histórico). O gráfico circular do mês é grande e interativo: toque numa fatia (área de toque generosa) ou num nome da legenda para a fatia crescer, o centro mostrar o valor da empresa e uma linha de detalhe trazer dias trabalhados e média por dia; tocar de novo ou no centro volta ao total.
