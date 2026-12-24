@@ -840,11 +840,14 @@
       const cos = [...new Map(base.map(g => [g.companyId, anyComp(g.companyId)]).filter(([, c]) => c)).entries()];
       if (ui.payFilter && !cos.some(([id]) => id === ui.payFilter)) ui.payFilter = null;
       if (cos.length > 1) {
-        const chip = (id, label, color) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String((ui.payFilter || null) === id),
-          onclick: () => { ui.payFilter = id; ui.selMode = false; ui.sel.clear(); render(); } },
-          color ? h('i', { style: `background:${color}` }) : null, h('span', { class: 'cn' }, label));
-        wrap.append(h('div', { class: 'chips payfilter', role: 'group', 'aria-label': 'Filtrar por empresa' },
-          chip(null, 'Todas', null), cos.map(([id, c]) => chip(id, c.name, c.color))));
+        // só as empresas, numa linha só (rola de lado se forem muitas);
+        // tocar na selecionada de novo limpa o filtro e volta a mostrar todas
+        const chip = (id, label, color) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(ui.payFilter === id),
+          'aria-label': ui.payFilter === id ? `${label} selecionada. Toque de novo para mostrar todas` : `Mostrar só ${label}`,
+          onclick: () => { ui.payFilter = ui.payFilter === id ? null : id; ui.selMode = false; ui.sel.clear(); render(); } },
+          h('i', { style: `background:${color}` }), h('span', { class: 'cn' }, label));
+        wrap.append(h('div', { class: 'chips payfilter' + (cos.length > 4 ? ' scroll' : ' fit'), role: 'group', 'aria-label': 'Filtrar por empresa' },
+          cos.map(([id, c]) => chip(id, c.name, c.color))));
       }
       const list = ui.payFilter ? base.filter(g => g.companyId === ui.payFilter) : base;
       { const sb = selBar(list); if (sb) wrap.append(sb); }

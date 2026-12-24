@@ -64,8 +64,9 @@ test('filtro por empresa e histórico agrupado por mês recolhido', async () => 
   x.click(chip);
   assert.doesNotMatch(x.view(), /Venceu há 3 dias/, 'filtro esconde a outra empresa');
   assert.match(x.view(), /Buffet Lua/);
-  const todas = [...x.d.querySelectorAll('.payfilter .chip')].find(c => c.textContent.includes('Todas'));
-  x.click(todas);
+  assert.ok(![...x.d.querySelectorAll('.payfilter .chip')].some(c => c.textContent.includes('Todas')), 'sem chip Todas');
+  const chip2 = [...x.d.querySelectorAll('.payfilter .chip')].find(c => c.textContent.includes('Buffet Lua'));
+  x.click(chip2); // tocar de novo na selecionada limpa o filtro
   assert.match(x.view(), /Venceu há 3 dias/);
 
   x.click([...x.d.querySelectorAll('.seg button')].find(b => b.textContent === 'Histórico'));
