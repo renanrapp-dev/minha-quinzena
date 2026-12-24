@@ -431,3 +431,11 @@ body.test-mode .eye-btn{background:#f59e0b;color:#231a00}
 .resc-link .grow{flex:1;min-width:0;display:flex;flex-direction:column}
 .resc-link b{font-weight:700}
 
+
+/* pagamentos: grupos, filtro e histórico por mês */
+.paygroup-head{padding:2px 4px 8px}
+.paygroup-head b{font-size:15px}
+.payfilter{margin-bottom:2px}
+details.histmonth summary{cursor:pointer;list-style:none}
+details.histmonth summary::-webkit-details-marker{display:none}
+details.histmonth summary .paygroup-head{padding-bottom:2px}
