@@ -353,7 +353,8 @@
       root.replaceChildren();
       const c = company();
       // empresa
-      const chipBox = h('div', { class: 'chips', role: 'group', 'aria-label': 'Empresa. Segure e arraste para mudar a ordem' }, S.companies.filter(x => !x.archived || x.id === d.companyId).map(x =>
+      const chipCos = S.companies.filter(x => !x.archived || x.id === d.companyId);
+      const chipBox = h('div', { class: 'chips payfilter' + (chipCos.length > 4 ? ' scroll' : ' fit'), role: 'group', 'aria-label': 'Empresa. Segure e arraste para mudar a ordem' }, chipCos.map(x =>
         h('button', { class: 'chip', type: 'button', 'data-id': x.id, style: `--c:${x.color}`, 'aria-pressed': String(x.id === d.companyId), title: x.name, onclick: () => { if (x.id === d.companyId) return; d.companyId = x.id; d.dupOk = false; applyCompany(d, false); build(); } }, h('i', { style: `background:${x.color}` }), h('span', { class: 'cn' }, x.name))));
       sortable(chipBox, reorderCompanies); root.append(chipBox);
       dayLine = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' });
@@ -1649,7 +1650,7 @@
     const cur = curYm();
     let ym = ui.cltYm && ui.cltYm <= cur ? ui.cltYm : cur; ui.cltYm = ym;
     const p = payrollOf(j, ym);
-    if (jobs().length > 1) wrap.append(h('div', { class: 'chips' }, jobs().map(x => h('button', { class: 'chip', type: 'button', style: `--c:${x.color}`, title: x.name, 'aria-pressed': String(x.id === j.id), onclick: () => { ui.cltId = x.id; render(); } }, h('i', { style: `background:${x.color}` }), h('span', { class: 'cn' }, x.name)))));
+    if (jobs().length > 1) wrap.append(h('div', { class: 'chips payfilter' + (jobs().length > 4 ? ' scroll' : ' fit') }, jobs().map(x => h('button', { class: 'chip', type: 'button', style: `--c:${x.color}`, title: x.name, 'aria-pressed': String(x.id === j.id), onclick: () => { ui.cltId = x.id; render(); } }, h('i', { style: `background:${x.color}` }), h('span', { class: 'cn' }, x.name)))));
     const all = groups();
     const gAdv = all.find(g => g.key === `clt:${j.id}:${ym}:adv`), gSal = all.find(g => g.key === `clt:${j.id}:${ym}:sal`);
     const payRow = (g, label, date, val) => h('button', { class: 'item', disabled: g ? null : true, onclick: () => g && openCltPayDetail(g) },
