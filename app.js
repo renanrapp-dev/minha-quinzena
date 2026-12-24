@@ -1065,6 +1065,13 @@
     if (g.status === 'confirmar') return { t: g.changed ? 'Valor mudou' : (n === 0 ? 'Hoje · confirme' : n < 0 ? `Venceu há ${-n} dia${n === -1 ? '' : 's'}` : 'Confirmar'), k: 'warn' };
     return { t: n === 1 ? 'Amanhã' : `Em ${n} dias`, k: '' };
   }
+  function inMapaKeys() {
+    try {
+      const raw = localStorage.getItem('mapa-dividas-v1'); if (!raw) return new Set();
+      const m = JSON.parse(raw);
+      return new Set((m.tx || []).filter(t => t.dv && t.dv.startsWith('diarias:')).map(t => t.dv.slice(8)));
+    } catch (e) { return new Set(); }
+  }
   function payCard(g) {
     const c = anyComp(g.companyId) || { name: '—', color: '#999' };
     const days = g.entries.length, w = whenLabel(g);
@@ -1077,6 +1084,7 @@
           h('span', { class: 'pinfo' },
             h('b', { class: 'pname' }, c.name),
             h('span', { class: 'sm mut' }, g.clt ? `${g.ben ? 'Benefício · ' : ''}${g.label} · ${fmtDM(g.payDate)}` : `${fmtShort(g.payDate)} · ${days} dia${days > 1 ? 's' : ''}`),
+            !g.clt && inMapaKeys().has(g.key) ? h('span', { class: 'pill ok', style: 'align-self:flex-start' }, '✓ no Mapa das Dívidas') : null,
             g.status === 'recebido' && receivedOf(g) !== g.total
               ? h('span', { class: 'xs b', style: `color:${receivedOf(g) < g.total ? 'var(--warn)' : 'var(--ok)'}` },
                   receivedOf(g) < g.total ? `faltou ${money(g.total - receivedOf(g))} de ${money(g.total)}` : `sobrou ${money(receivedOf(g) - g.total)} sobre ${money(g.total)}`)
