@@ -2415,7 +2415,9 @@ details.histmonth summary .paygroup-head{padding-bottom:2px}
       rowBtn('Meta do mês', goal ? money(goal) : 'Opcional', openGoal),
       rowBtn('Feriados', 'Nacionais automáticos e extras', openHolidays),
       rowBtn('Importar lançamentos', 'Colar texto como “08/10 190 60”', openImport),
-      rowBtn('Backup', 'Exportar ou importar arquivo', openBackup));
+      rowBtn('Backup', 'Exportar ou importar arquivo', openBackup),
+      h('a', { class: 'item', href: '../mapa-das-dividas/', style: 'text-decoration:none;color:inherit' },
+        h('span', { class: 'grow' }, h('b', null, 'Mapa das Dívidas'), h('span', { class: 'sm mut' }, 'Seus pagamentos daqui aparecem lá para importar como receita')), icon('right')));
     const danger = h('section', { class: 'card stack' }, h('div', { class: 'sm mut' }, 'Apaga empresas, lançamentos, folgas e ajustes deste aparelho.'),
       twoStep('Limpar tudo', 'Sim, apagar tudo de vez', () => { S = C.blank(); ui.draft = null; ui.cal = null; save(); toast('Tudo apagado'); render(); }));
     wrap.append(list, more, danger);
